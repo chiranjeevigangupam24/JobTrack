@@ -39,9 +39,11 @@ venv.bak/
 htmlcov/
 .pytest_cache/
 
-# Safe handling of CSV Exports (keep .gitkeep, ignore generated reports)
+# Safe handling of CSV Exports & Runtime Logs
 exports/*.csv
 !exports/.gitkeep
+logs/*.log*
+!logs/.gitkeep
 
 # Temporary and swap files
 *.tmp

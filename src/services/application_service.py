@@ -9,7 +9,11 @@ from typing import List, Optional
 
 from src.models.application import ApplicationStatus, JobApplication
 from src.storage.json_storage import JSONStorage
+from src.utils.decorators import audit_action, log_execution, measure_time, require_non_empty_id
+from src.utils.logger import get_logger
 from src.utils.validators import validate_date_range
+
+logger = get_logger("service.application")
 
 
 class ApplicationServiceError(Exception):
@@ -38,6 +42,8 @@ class ApplicationService:
         """Save current application state to storage."""
         self.storage.save_applications(self._applications)
 
+    @audit_action("CREATE_APPLICATION")
+    @measure_time(slow_threshold_ms=150.0)
     def add_application(
         self,
         company_name: str,
@@ -77,6 +83,7 @@ class ApplicationService:
         )
         self._applications.append(app)
         self._persist()
+        logger.info("Created application %s (%s - %s)", app.application_id, app.company_name, app.job_role)
         return app
 
     def get_all_applications(self, sort_by_date_desc: bool = True) -> List[JobApplication]:
@@ -89,6 +96,7 @@ class ApplicationService:
             )
         return list(self._applications)
 
+    @require_non_empty_id("application_id")
     def get_application_by_id(self, application_id: str) -> Optional[JobApplication]:
         """Find an application by its unique ID (case-insensitive)."""
         target = application_id.strip().upper()
@@ -97,6 +105,9 @@ class ApplicationService:
                 return app
         return None
 
+    @audit_action("UPDATE_APPLICATION")
+    @require_non_empty_id("application_id")
+    @measure_time(slow_threshold_ms=150.0)
     def update_application(self, application_id: str, **kwargs) -> JobApplication:
         """Update an existing application and persist changes immediately.
 
@@ -119,6 +130,9 @@ class ApplicationService:
         self._persist()
         return app
 
+    @audit_action("DELETE_APPLICATION")
+    @require_non_empty_id("application_id")
+    @measure_time(slow_threshold_ms=150.0)
     def delete_application(self, application_id: str) -> bool:
         """Delete an application and its associated interviews.
 
@@ -140,6 +154,8 @@ class ApplicationService:
         self._persist()
         return True
 
+    @log_execution(include_args=True)
+    @measure_time(slow_threshold_ms=100.0)
     def search_applications(
         self, query: str, search_field: str = "all"
     ) -> List[JobApplication]:

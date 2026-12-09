@@ -114,9 +114,29 @@ const api = {
     return res.json();
   },
   seedDemo: () => fetch(`${API_BASE}/api/seed`, { method: "POST", cache: "no-store" }).then(r => r.json()),
-  exportCSV: (type, status = "") => {
+  exportCSV: async (type, status = "") => {
     const q = status && status !== "All" ? `?status_filter=${encodeURIComponent(status)}` : "";
-    window.open(`${API_BASE}/api/export/${type}${q}`, "_blank");
+    const res = await fetch(`${API_BASE}/api/export/${type}${q}`, { cache: "no-store" });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.detail || err.message || "Failed to download CSV export");
+    }
+    const blob = await res.blob();
+    const url = window.URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    const disp = res.headers.get("content-disposition");
+    let filename = `${type}_export_${new Date().toISOString().slice(0, 10)}.csv`;
+    if (disp && disp.includes("filename=")) {
+      const match = disp.match(/filename=["']?([^"';]+)["']?/);
+      if (match && match[1]) filename = match[1];
+    }
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => window.URL.revokeObjectURL(url), 1000);
+    return filename;
   },
 };
 
@@ -477,6 +497,7 @@ function App() {
   const [deleteConfirmApp, setDeleteConfirmApp] = useState(null);
   const [isDeleting, setIsDeleting] = useState(false);
   const [exportModalOpen, setExportModalOpen] = useState(false);
+  const [isExporting, setIsExporting] = useState(false);
   const [helpModalOpen, setHelpModalOpen] = useState(false);
   const [exitModalOpen, setExitModalOpen] = useState(false);
   const [sessionClosed, setSessionClosed] = useState(false);
@@ -2253,21 +2274,32 @@ function App() {
             <div className="pt-3 flex justify-end gap-2 border-t border-slate-800">
               <button
                 type="button"
+                disabled={isExporting}
                 onClick={() => setExportModalOpen(false)}
-                className="px-4 py-2 rounded-xl text-xs font-semibold text-slate-400 hover:bg-slate-800"
+                className="px-4 py-2 rounded-xl text-xs font-semibold text-slate-400 hover:bg-slate-800 disabled:opacity-50"
               >
                 Cancel
               </button>
               <button
-                onClick={() => {
-                  api.exportCSV(exportType, exportStatus);
-                  showToast("CSV export initiated!", "success");
-                  setExportModalOpen(false);
+                disabled={isExporting}
+                onClick={async () => {
+                  try {
+                    setIsExporting(true);
+                    const filename = await api.exportCSV(exportType, exportStatus);
+                    showToast(`CSV downloaded: ${filename}`, "success");
+                    setExportModalOpen(false);
+                  } catch (e) {
+                    showToast(e.message || "Failed to download CSV", "error");
+                  } finally {
+                    setIsExporting(false);
+                  }
                 }}
-                className="px-5 py-2 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-500 text-white shadow-md flex items-center gap-1.5 cursor-pointer"
+                className={`px-5 py-2 rounded-xl text-xs font-bold text-white shadow-md flex items-center gap-1.5 cursor-pointer transition ${
+                  isExporting ? "bg-slate-700 opacity-60 cursor-not-allowed" : "bg-emerald-600 hover:bg-emerald-500"
+                }`}
               >
                 <Icon name="download" className="w-3.5 h-3.5" />
-                <span>Download CSV</span>
+                <span>{isExporting ? "Generating CSV..." : "Download CSV"}</span>
               </button>
             </div>
           </div>

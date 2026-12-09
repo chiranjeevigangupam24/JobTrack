@@ -9,12 +9,16 @@ from typing import Any, Dict, List, Optional, Tuple
 
 from src.models.application import Interview, InterviewStatus, JobApplication
 from src.services.application_service import ApplicationService
+from src.utils.decorators import measure_time
+from src.utils.logger import get_logger
 from src.utils.date_utils import (
     get_current_date,
     is_past_due,
     is_today,
     is_within_days,
 )
+
+logger = get_logger("service.reminder")
 
 
 class ReminderService:
@@ -119,6 +123,7 @@ class ReminderService:
 
         return sorted(results, key=lambda a: a.application_deadline or "")
 
+    @measure_time(slow_threshold_ms=100.0)
     def get_all_reminders_summary(
         self, days: Optional[int] = None, reference_date: Optional[date] = None
     ) -> Dict[str, Any]:

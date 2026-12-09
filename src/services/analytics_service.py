@@ -14,6 +14,10 @@ from src.models.application import (
     JobApplication,
 )
 from src.services.application_service import ApplicationService
+from src.utils.decorators import measure_time
+from src.utils.logger import get_logger
+
+logger = get_logger("service.analytics")
 
 
 @dataclass
@@ -48,6 +52,7 @@ class AnalyticsService:
     def __init__(self, app_service: ApplicationService):
         self.app_service = app_service
 
+    @measure_time(slow_threshold_ms=100.0)
     def calculate_summary(
         self, applications: Optional[List[JobApplication]] = None
     ) -> AnalyticsSummary:

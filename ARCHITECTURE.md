@@ -136,16 +136,22 @@ JobTrack/
 │   ├── app.jsx            # Responsive React 18 full-screen SaaS application
 │   ├── index.html         # HTML5 shell with dark-mode script
 │   └── styles.css         # Tailwind & glassmorphism utilities
-├── src/                   # Domain business logic & models
-│   ├── models/            # Domain data models & enums
+├── src/                   # Domain business logic, Pydantic schemas & FastAPI routers
+│   ├── api/               # Modular FastAPI layer (Depends + APIRouters)
+│   │   ├── dependencies.py# ServiceRegistry & Annotated Depends aliases
+│   │   └── routers/       # system, dashboard, applications, interviews, analytics, settings
+│   ├── models/            # Domain data models, enums, & Pydantic v2 schemas
+│   │   ├── application.py # JobApplication & Interview domain entities
+│   │   └── schemas.py     # Pydantic v2 Request/Response DTOs & validators
 │   ├── reports/           # CSV exporter
 │   ├── services/          # Application, Interview, Reminder, & Analytics services
 │   ├── storage/           # Atomic JSON storage engine
-│   └── utils/             # Date math and input validators
+│   └── utils/             # Logging, custom decorators, date math, and validators
 ├── data/                  # Persistent data storage (JSON files)
 │   ├── applications.json  # Job application records
 │   └── settings.json      # User preferences
-├── docs/                  # User guide & documentation
+├── logs/                  # Rotating application logs (`jobtrack.log`)
+├── docs/                  # User guide & Project Review Guide (`PROJECT_REVIEW_GUIDE.md`)
 └── exports/               # Generated CSV export files
     └── .gitkeep
 ```

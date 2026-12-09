@@ -1,6 +1,6 @@
 {
     "applicant_name": "Chiranjeevi",
-    "theme_mode": "dark",
+    "theme_mode": "light",
     "reminder_window_days": 14,
     "default_application_status": "Applied",
     "date_display_format": "%d-%m-%Y"

@@ -15,6 +15,10 @@ from src.models.application import (
     JobApplication,
 )
 from src.services.application_service import ApplicationService, RecordNotFoundError
+from src.utils.decorators import audit_action, measure_time, require_non_empty_id
+from src.utils.logger import get_logger
+
+logger = get_logger("service.interview")
 
 
 class InterviewService:
@@ -23,6 +27,9 @@ class InterviewService:
     def __init__(self, app_service: ApplicationService):
         self.app_service = app_service
 
+    @audit_action("SCHEDULE_INTERVIEW")
+    @require_non_empty_id("application_id")
+    @measure_time(slow_threshold_ms=150.0)
     def schedule_interview(
         self,
         application_id: str,
@@ -75,6 +82,7 @@ class InterviewService:
             app.status = ApplicationStatus.INTERVIEW
 
         self.app_service._persist()
+        logger.info("Scheduled interview %s (%s) for application %s", interview.interview_id, round_name, app.application_id)
         return interview
 
     def get_all_interviews(self) -> List[Tuple[JobApplication, Interview]]:
@@ -116,6 +124,9 @@ class InterviewService:
                     return app, iv
         return None
 
+    @audit_action("UPDATE_INTERVIEW")
+    @require_non_empty_id("application_id", "interview_id")
+    @measure_time(slow_threshold_ms=150.0)
     def update_interview(
         self,
         application_id: str,
@@ -152,8 +163,11 @@ class InterviewService:
         )
 
         self.app_service._persist()
+        logger.info("Updated interview %s for application %s", interview.interview_id, app.application_id)
         return interview
 
+    @audit_action("CANCEL_INTERVIEW")
+    @require_non_empty_id("application_id", "interview_id")
     def cancel_interview(
         self, application_id: str, interview_id: str, cancellation_reason: str = ""
     ) -> Interview:
@@ -178,8 +192,11 @@ class InterviewService:
             prep_notes=combined_notes,
         )
         self.app_service._persist()
+        logger.info("Cancelled interview %s for application %s", interview.interview_id, app.application_id)
         return interview
 
+    @audit_action("RECORD_INTERVIEW_OUTCOME")
+    @require_non_empty_id("application_id", "interview_id")
     def record_outcome(
         self,
         application_id: str,
@@ -210,4 +227,5 @@ class InterviewService:
         )
 
         self.app_service._persist()
+        logger.info("Recorded outcome=%s for interview %s (app=%s)", outcome, interview.interview_id, app.application_id)
         return interview

@@ -12,6 +12,10 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Union
 
 from src.models.application import ApplicationStatus, JobApplication
+from src.utils.decorators import log_execution, measure_time, retry_on_error
+from src.utils.logger import get_logger
+
+logger = get_logger("storage.json")
 
 
 class StorageError(Exception):
@@ -67,10 +71,12 @@ class JSONStorage:
                 self.data_dir = temp_data_dir
                 self.applications_path = self.data_dir / applications_filename
                 self.settings_path = self.data_dir / settings_filename
-            except Exception:
-                pass
+                logger.info("Read-only/serverless filesystem detected; storage redirected to %s", temp_data_dir)
+            except Exception as exc:
+                logger.warning("Failed to prepare temporary storage directory %s: %s", temp_data_dir, exc)
 
         self._ensure_directory(self.data_dir)
+        logger.debug("JSONStorage initialized at data_dir=%s", self.data_dir)
 
     @staticmethod
     def _is_writable(path: Path) -> bool:
@@ -92,6 +98,8 @@ class JSONStorage:
         except OSError as e:
             raise StorageError(f"Failed to create data directory at '{path}': {e}") from e
 
+    @retry_on_error(max_attempts=3, delay_seconds=0.04, exceptions=(OSError,))
+    @measure_time(slow_threshold_ms=100.0)
     def _atomic_write(self, target_path: Path, data: Any) -> None:
         """Write JSON data to a temporary file and atomically replace target file.
 
@@ -117,6 +125,7 @@ class JSONStorage:
                     pass
             raise StorageError(f"Failed to write data safely to '{target_path}': {e}") from e
 
+    @measure_time(slow_threshold_ms=100.0)
     def load_applications(self) -> List[JobApplication]:
         """Load job applications from JSON file.
 
@@ -152,16 +161,20 @@ class JSONStorage:
         for index, item in enumerate(raw_data):
             if not isinstance(item, dict):
                 # Skip invalid entries while preserving valid ones
+                logger.warning("Skipped non-dict application record at index %d", index)
                 continue
             try:
                 app = JobApplication.from_dict(item)
                 applications.append(app)
-            except Exception:
+            except Exception as exc:
                 # Corrupted record skipped, but remainder preserved
+                logger.warning("Skipped corrupted application record at index %d: %s", index, exc)
                 continue
 
+        logger.debug("Loaded %d application records from %s", len(applications), self.applications_path.name)
         return applications
 
+    @log_execution(include_args=False)
     def save_applications(self, applications: List[JobApplication]) -> bool:
         """Serialize and atomically save applications to JSON.
 
