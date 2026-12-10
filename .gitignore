@@ -45,6 +45,14 @@ exports/*.csv
 logs/*.log*
 !logs/.gitkeep
 
+# Environment & Database files
+.env
+.env.local
+data/*.db
+*.db
+*.sqlite
+*.sqlite3
+
 # Temporary and swap files
 *.tmp
 *.bak

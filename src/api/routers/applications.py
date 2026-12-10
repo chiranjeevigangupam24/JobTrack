@@ -4,7 +4,7 @@ from typing import List
 
 from fastapi import APIRouter, BackgroundTasks, Path as PathParam, status
 
-from src.api.dependencies import AppQueryDep, AppServiceDep
+from src.api.dependencies import AppQueryDep, AppServiceDep, CurrentUserDep
 from src.models.schemas import (
     ApplicationCreateRequest,
     ApplicationMutationResponse,
@@ -12,7 +12,6 @@ from src.models.schemas import (
     ApplicationUpdateRequest,
     DeleteResponse,
 )
-from src.services.application_service import RecordNotFoundError
 from src.utils.logger import get_logger
 
 logger = get_logger("api.applications")
@@ -57,9 +56,10 @@ def list_applications(app_service: AppServiceDep, filters: AppQueryDep):
 def create_application(
     req: ApplicationCreateRequest,
     app_service: AppServiceDep,
+    current_user: CurrentUserDep,
     background_tasks: BackgroundTasks,
 ):
-    """Validate via Pydantic, persist atomically, and log audit event in background."""
+    """Validate via Pydantic, persist atomically for current user, and log audit event."""
     app_obj = app_service.add_application(
         company_name=req.company_name,
         job_role=req.job_role,
@@ -73,7 +73,7 @@ def create_application(
         max_salary=req.max_salary if isinstance(req.max_salary, (int, float)) else None,
         status=req.status or "Applied",
         notes=req.notes or "",
-        applicant_name=req.applicant_name or "Naga Chiranjeevi",
+        applicant_name=req.applicant_name or current_user.full_name,
     )
     background_tasks.add_task(
         _log_mutation_background,
@@ -89,10 +89,8 @@ def get_application_by_id(
     app_service: AppServiceDep,
     app_id: str = PathParam(..., description="Unique application ID (e.g. APP-12345678)"),
 ):
-    """Retrieve complete details of a single application including interview history."""
-    app_obj = app_service.get_application_by_id(app_id)
-    if not app_obj:
-        raise RecordNotFoundError(f"Application with ID '{app_id}' was not found. Please verify the ID.")
+    """Retrieve complete details of a single owned application including interview history."""
+    app_obj = app_service.require_owned_application(app_id)
     return app_obj.to_dict()
 
 
@@ -121,11 +119,7 @@ def delete_application(
     background_tasks: BackgroundTasks,
     app_id: str = PathParam(..., description="Unique application ID"),
 ):
-    """Permanently delete a job application and associated interview rounds (idempotent)."""
-    try:
-        app_service.delete_application(app_id)
-        background_tasks.add_task(_log_mutation_background, "APPLICATION_DELETED", app_id, "removed")
-        return DeleteResponse(success=True, message=f"Application '{app_id}' has been permanently deleted.")
-    except RecordNotFoundError:
-        logger.warning("Idempotent delete requested for absent application %s", app_id)
-        return DeleteResponse(success=True, message=f"Application '{app_id}' was already deleted.")
+    """Permanently delete an owned job application and associated interview rounds."""
+    app_service.delete_application(app_id)
+    background_tasks.add_task(_log_mutation_background, "APPLICATION_DELETED", app_id, "removed")
+    return DeleteResponse(success=True, message=f"Application '{app_id}' has been permanently deleted.")

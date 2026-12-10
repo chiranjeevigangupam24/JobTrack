@@ -13,7 +13,7 @@ Demonstrates advanced Pydantic v2 features:
 from datetime import datetime
 from typing import Any, Dict, List, Literal, Optional, Union
 
-from pydantic import BaseModel, ConfigDict, Field, computed_field, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, computed_field, field_validator, model_validator
 
 from src.models.application import (
     ApplicationStatus,
@@ -392,6 +392,7 @@ class ApplicationResponse(BaseModel):
     status: str
     notes: str = ""
     applicant_name: str = "Naga Chiranjeevi"
+    user_id: Optional[str] = None
     created_at: str
     updated_at: str
     interviews: List[InterviewResponse] = Field(default_factory=list)
@@ -568,3 +569,89 @@ class APIErrorResponse(BaseModel):
     error_code: str
     detail: str
     request_id: Optional[str] = None
+
+
+# ==============================================================================
+# 3. Authentication & User Schemas
+# ==============================================================================
+
+
+class UserRegisterRequest(BaseModel):
+    """Pydantic schema validating candidate registration payloads."""
+
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+    full_name: str = Field(..., min_length=2, max_length=100, description="Full name of the user")
+    email: EmailStr = Field(..., description="Unique email address")
+    password: str = Field(..., min_length=6, max_length=72, description="Account password (6-72 chars)")
+    confirm_password: str = Field(..., min_length=6, max_length=72, description="Password confirmation")
+
+    @field_validator("email", mode="before")
+    @classmethod
+    def normalize_email(cls, v: Any) -> Any:
+        if isinstance(v, str):
+            return v.strip().lower()
+        return v
+
+    @model_validator(mode="after")
+    def validate_passwords_match(self) -> "UserRegisterRequest":
+        """Cross-field validation ensuring password and confirm_password match."""
+        if self.password != self.confirm_password:
+            raise ValueError("Password and confirm password do not match.")
+        return self
+
+
+class UserLoginRequest(BaseModel):
+    """Pydantic schema validating user login credentials."""
+
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+    email: EmailStr = Field(..., description="Registered email address")
+    password: str = Field(..., min_length=1, max_length=72, description="Account password")
+
+    @field_validator("email", mode="before")
+    @classmethod
+    def normalize_email(cls, v: Any) -> Any:
+        if isinstance(v, str):
+            return v.strip().lower()
+        return v
+
+
+class UserResponse(BaseModel):
+    """Safe public representation of a user (never exposes hashed passwords)."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    full_name: str
+    email: EmailStr
+    is_active: bool
+    created_at: str
+
+
+class TokenResponse(BaseModel):
+    """JWT access token response returned upon login."""
+
+    access_token: str
+    token_type: str = "bearer"
+    expires_in: int
+    user: UserResponse
+
+
+class RegisterResponse(BaseModel):
+    """Registration confirmation payload including user details and initial token."""
+
+    success: bool = True
+    message: str
+    access_token: str
+    token_type: str = "bearer"
+    expires_in: int
+    user: UserResponse
+
+
+class LogoutResponse(BaseModel):
+    """Confirmation payload returned upon logout."""
+
+    success: bool = True
+    message: str
+

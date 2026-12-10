@@ -6,120 +6,206 @@
  * 4 KPI Cards, Balanced 2-Column Split, and the 15 Core Management Features.
  */
 
-const { useState, useEffect, useCallback, useMemo } = React;
+const { useState, useEffect, useCallback, useMemo, createContext, useContext } = React;
 
 // =============================================================================
-// 1. API Client
+// 1. Authenticated API Client & Token Helpers
 // =============================================================================
 
 const API_BASE = "";
+const TOKEN_STORAGE_KEY = "jobtrack_token";
+const USER_STORAGE_KEY = "jobtrack_user";
+
+let onUnauthorizedCallback = null;
+
+function getStoredToken() {
+  try {
+    return localStorage.getItem(TOKEN_STORAGE_KEY);
+  } catch {
+    return null;
+  }
+}
+
+async function apiFetch(path, options = {}, { skipAuthRedirect = false } = {}) {
+  const token = getStoredToken();
+  const headers = {
+    ...(options.headers || {}),
+  };
+  if (token) {
+    headers["Authorization"] = `Bearer ${token}`;
+  }
+
+  const res = await fetch(`${API_BASE}${path}`, {
+    ...options,
+    headers,
+    cache: "no-store",
+  });
+
+  if (res.status === 401 && !skipAuthRedirect && typeof onUnauthorizedCallback === "function") {
+    onUnauthorizedCallback();
+  }
+
+  return res;
+}
+
+async function parseErrorMessage(res, fallback) {
+  const err = await res.json().catch(() => ({}));
+  return err.detail || err.message || fallback;
+}
 
 const api = {
-  getHealth: () => fetch(`${API_BASE}/api/health?_t=${Date.now()}`, { cache: "no-store" }).then(r => r.json()),
-  getDashboard: () => fetch(`${API_BASE}/api/dashboard?_t=${Date.now()}`, { cache: "no-store" }).then(r => r.json()),
-  getApplications: (params = {}) => {
+  register: async (data) => {
+    const res = await apiFetch(
+      "/api/auth/register",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(data),
+      },
+      { skipAuthRedirect: true }
+    );
+    if (!res.ok) throw new Error(await parseErrorMessage(res, "Registration failed"));
+    return res.json();
+  },
+  login: async (data) => {
+    const res = await apiFetch(
+      "/api/auth/login",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(data),
+      },
+      { skipAuthRedirect: true }
+    );
+    if (!res.ok) throw new Error(await parseErrorMessage(res, "Invalid email or password"));
+    return res.json();
+  },
+  logout: async () => {
+    const res = await apiFetch("/api/auth/logout", { method: "POST" }, { skipAuthRedirect: true });
+    return res.json().catch(() => ({ success: true }));
+  },
+  getMe: async () => {
+    const res = await apiFetch(`/api/auth/me?_t=${Date.now()}`, {}, { skipAuthRedirect: true });
+    if (!res.ok) throw new Error(await parseErrorMessage(res, "Session expired"));
+    return res.json();
+  },
+  getHealth: () => apiFetch(`/api/health?_t=${Date.now()}`, {}, { skipAuthRedirect: true }).then(r => r.json()),
+  getDashboard: async () => {
+    const res = await apiFetch(`/api/dashboard?_t=${Date.now()}`);
+    if (!res.ok) throw new Error(await parseErrorMessage(res, "Failed to load dashboard"));
+    return res.json();
+  },
+  getApplications: async (params = {}) => {
     const q = new URLSearchParams();
     if (params.search) q.append("search", params.search);
     if (params.status && params.status !== "All") q.append("status", params.status);
     if (params.job_type && params.job_type !== "All") q.append("job_type", params.job_type);
     q.append("_t", Date.now());
-    return fetch(`${API_BASE}/api/applications?${q.toString()}`, { cache: "no-store" }).then(r => r.json());
+    const res = await apiFetch(`/api/applications?${q.toString()}`);
+    if (!res.ok) throw new Error(await parseErrorMessage(res, "Failed to load applications"));
+    return res.json();
   },
-  getApplicationById: (id) => fetch(`${API_BASE}/api/applications/${id}?_t=${Date.now()}`, { cache: "no-store" }).then(r => r.json()),
+  getApplicationById: async (id) => {
+    const res = await apiFetch(`/api/applications/${id}?_t=${Date.now()}`);
+    if (!res.ok) throw new Error(await parseErrorMessage(res, "Failed to load application"));
+    return res.json();
+  },
   createApplication: async (data) => {
-    const res = await fetch(`${API_BASE}/api/applications`, {
+    const res = await apiFetch("/api/applications", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(data),
-      cache: "no-store",
     });
     if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      throw new Error(err.detail || err.message || "Failed to create application");
+      throw new Error(await parseErrorMessage(res, "Failed to create application"));
     }
     return res.json();
   },
   updateApplication: async (id, data) => {
-    const res = await fetch(`${API_BASE}/api/applications/${id}`, {
+    const res = await apiFetch(`/api/applications/${id}`, {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(data),
-      cache: "no-store",
     });
     if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      throw new Error(err.detail || err.message || "Failed to update application");
+      throw new Error(await parseErrorMessage(res, "Failed to update application"));
     }
     return res.json();
   },
   deleteApplication: async (id) => {
-    const res = await fetch(`${API_BASE}/api/applications/${id}`, { 
+    const res = await apiFetch(`/api/applications/${id}`, {
       method: "DELETE",
-      cache: "no-store",
     });
     if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      throw new Error(err.detail || err.message || "Failed to delete application");
+      throw new Error(await parseErrorMessage(res, "Failed to delete application"));
     }
     return res.json();
   },
-  getInterviews: () => fetch(`${API_BASE}/api/interviews?_t=${Date.now()}`, { cache: "no-store" }).then(r => r.json()),
+  getInterviews: async () => {
+    const res = await apiFetch(`/api/interviews?_t=${Date.now()}`);
+    if (!res.ok) throw new Error(await parseErrorMessage(res, "Failed to load interviews"));
+    return res.json();
+  },
   scheduleInterview: async (data) => {
-    const res = await fetch(`${API_BASE}/api/interviews`, {
+    const res = await apiFetch("/api/interviews", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(data),
-      cache: "no-store",
     });
     if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      throw new Error(err.detail || err.message || "Failed to schedule interview");
+      throw new Error(await parseErrorMessage(res, "Failed to schedule interview"));
     }
     return res.json();
   },
   recordInterviewOutcome: async (appId, ivId, data) => {
-    const res = await fetch(`${API_BASE}/api/interviews/${appId}/${ivId}/outcome`, {
+    const res = await apiFetch(`/api/interviews/${appId}/${ivId}/outcome`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(data),
-      cache: "no-store",
     });
     if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      throw new Error(err.detail || err.message || "Failed to record outcome");
+      throw new Error(await parseErrorMessage(res, "Failed to record outcome"));
     }
     return res.json();
   },
-  getReminders: (days = 14) => fetch(`${API_BASE}/api/reminders?window_days=${days}&days=${days}&_t=${Date.now()}`, { cache: "no-store" }).then(r => r.json()),
-  getSettings: () => fetch(`${API_BASE}/api/settings?_t=${Date.now()}`, { cache: "no-store" }).then(r => r.json()),
+  getReminders: async (days = 14) => {
+    const res = await apiFetch(`/api/reminders?window_days=${days}&days=${days}&_t=${Date.now()}`);
+    if (!res.ok) throw new Error(await parseErrorMessage(res, "Failed to load reminders"));
+    return res.json();
+  },
+  getSettings: async () => {
+    const res = await apiFetch(`/api/settings?_t=${Date.now()}`);
+    if (!res.ok) throw new Error(await parseErrorMessage(res, "Failed to load settings"));
+    return res.json();
+  },
   saveSettings: async (settings) => {
-    let res = await fetch(`${API_BASE}/api/settings`, {
+    let res = await apiFetch("/api/settings", {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(settings),
-      cache: "no-store",
     });
     if (!res.ok && res.status === 405) {
-      res = await fetch(`${API_BASE}/api/settings`, {
+      res = await apiFetch("/api/settings", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(settings),
-        cache: "no-store",
       });
     }
     if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      throw new Error(err.detail || "Failed to save settings");
+      throw new Error(await parseErrorMessage(res, "Failed to save settings"));
     }
     return res.json();
   },
-  seedDemo: () => fetch(`${API_BASE}/api/seed`, { method: "POST", cache: "no-store" }).then(r => r.json()),
+  seedDemo: async () => {
+    const res = await apiFetch("/api/seed", { method: "POST" });
+    if (!res.ok) throw new Error(await parseErrorMessage(res, "Failed to load demo data"));
+    return res.json();
+  },
   exportCSV: async (type, status = "") => {
     const q = status && status !== "All" ? `?status_filter=${encodeURIComponent(status)}` : "";
-    const res = await fetch(`${API_BASE}/api/export/${type}${q}`, { cache: "no-store" });
+    const res = await apiFetch(`/api/export/${type}${q}`);
     if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      throw new Error(err.detail || err.message || "Failed to download CSV export");
+      throw new Error(await parseErrorMessage(res, "Failed to download CSV export"));
     }
     const blob = await res.blob();
     const url = window.URL.createObjectURL(blob);
@@ -465,10 +551,483 @@ function PipelineTimelineChart({ applications = [] }) {
 }
 
 // =============================================================================
-// 6. Main Application Component
+// 6. Authentication Context, Login, Registration & Protected Route
+// =============================================================================
+
+const AuthContext = createContext(null);
+
+function useAuth() {
+  return useContext(AuthContext);
+}
+
+function AuthProvider({ children }) {
+  const [token, setToken] = useState(() => getStoredToken());
+  const [user, setUser] = useState(() => {
+    try {
+      const raw = localStorage.getItem(USER_STORAGE_KEY);
+      return raw ? JSON.parse(raw) : null;
+    } catch {
+      return null;
+    }
+  });
+  const [authReady, setAuthReady] = useState(false);
+  const [authNotice, setAuthNotice] = useState(null);
+  const [authView, setAuthView] = useState(() => {
+    return window.location.hash === "#/register" ? "register" : "login";
+  });
+
+  const navigateAuthView = useCallback((view) => {
+    setAuthView(view);
+    window.location.hash = view === "register" ? "#/register" : "#/login";
+  }, []);
+
+  const clearAuthSession = useCallback((noticeMessage = null) => {
+    try {
+      localStorage.removeItem(TOKEN_STORAGE_KEY);
+      localStorage.removeItem(USER_STORAGE_KEY);
+    } catch {}
+    setToken(null);
+    setUser(null);
+    if (noticeMessage) setAuthNotice(noticeMessage);
+    window.location.hash = "#/login";
+    setAuthView("login");
+  }, []);
+
+  // Register global 401 handler so expired/invalid tokens automatically redirect to login
+  useEffect(() => {
+    onUnauthorizedCallback = () => {
+      clearAuthSession("Your session expired. Please sign in again.");
+    };
+    return () => {
+      onUnauthorizedCallback = null;
+    };
+  }, [clearAuthSession]);
+
+  // Sync browser hash navigation (#/login, #/register)
+  useEffect(() => {
+    const onHashChange = () => {
+      if (window.location.hash === "#/register") setAuthView("register");
+      else if (window.location.hash === "#/login") setAuthView("login");
+    };
+    window.addEventListener("hashchange", onHashChange);
+    return () => window.removeEventListener("hashchange", onHashChange);
+  }, []);
+
+  // Verify persisted session token on mount
+  useEffect(() => {
+    let active = true;
+    async function verifySession() {
+      const existingToken = getStoredToken();
+      if (!existingToken) {
+        if (active) setAuthReady(true);
+        return;
+      }
+      try {
+        const me = await api.getMe();
+        if (active) {
+          setUser(me);
+          setToken(existingToken);
+          localStorage.setItem(USER_STORAGE_KEY, JSON.stringify(me));
+        }
+      } catch {
+        if (active) {
+          clearAuthSession();
+        }
+      } finally {
+        if (active) setAuthReady(true);
+      }
+    }
+    verifySession();
+    return () => {
+      active = false;
+    };
+  }, [clearAuthSession]);
+
+  const login = async (email, password) => {
+    const res = await api.login({ email, password });
+    localStorage.setItem(TOKEN_STORAGE_KEY, res.access_token);
+    localStorage.setItem(USER_STORAGE_KEY, JSON.stringify(res.user));
+    setToken(res.access_token);
+    setUser(res.user);
+    setAuthNotice(null);
+    window.location.hash = "#/dashboard";
+    return res;
+  };
+
+  const register = async (fullName, email, password, confirmPassword) => {
+    const res = await api.register({
+      full_name: fullName,
+      email,
+      password,
+      confirm_password: confirmPassword,
+    });
+    localStorage.setItem(TOKEN_STORAGE_KEY, res.access_token);
+    localStorage.setItem(USER_STORAGE_KEY, JSON.stringify(res.user));
+    setToken(res.access_token);
+    setUser(res.user);
+    setAuthNotice(null);
+    window.location.hash = "#/dashboard";
+    return res;
+  };
+
+  const logout = async () => {
+    try {
+      await api.logout();
+    } catch {}
+    clearAuthSession("You have been logged out securely.");
+  };
+
+  const updateUserDisplayName = (newName) => {
+    if (!user) return;
+    const updated = { ...user, full_name: newName };
+    setUser(updated);
+    try {
+      localStorage.setItem(USER_STORAGE_KEY, JSON.stringify(updated));
+    } catch {}
+  };
+
+  const value = {
+    token,
+    user,
+    isAuthenticated: Boolean(token && user),
+    authReady,
+    authView,
+    authNotice,
+    setAuthNotice,
+    navigateAuthView,
+    login,
+    register,
+    logout,
+    updateUserDisplayName,
+  };
+
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
+}
+
+function AuthBrandHeader({ title, subtitle }) {
+  return (
+    <div className="text-center space-y-3">
+      <div className="inline-flex items-center gap-2.5 px-3 py-1.5 rounded-2xl bg-[#131B2E] border border-slate-800">
+        <div className="w-8 h-8 rounded-xl bg-gradient-to-tr from-blue-600 to-indigo-600 flex items-center justify-center text-white shadow-md shadow-blue-500/20">
+          <Icon name="briefcase" className="w-4 h-4" />
+        </div>
+        <div className="flex items-center gap-1.5">
+          <span className="font-extrabold text-white text-sm tracking-tight">JobTrack</span>
+          <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-blue-500/20 text-blue-400 border border-blue-500/30 uppercase tracking-wider">
+            PRO
+          </span>
+        </div>
+      </div>
+      <div>
+        <h1 className="text-2xl font-black text-white tracking-tight">{title}</h1>
+        <p className="text-xs text-slate-400 mt-1">{subtitle}</p>
+      </div>
+    </div>
+  );
+}
+
+function LoginPage() {
+  const { login, navigateAuthView, authNotice, setAuthNotice } = useAuth();
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
+  const [error, setError] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    setError("");
+    if (setAuthNotice) setAuthNotice(null);
+
+    const cleanEmail = email.trim().toLowerCase();
+    if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      setError("Please enter a valid email address.");
+      return;
+    }
+    if (!password) {
+      setError("Please enter your password.");
+      return;
+    }
+
+    try {
+      setSubmitting(true);
+      await login(cleanEmail, password);
+    } catch (err) {
+      setError(err.message || "Invalid email or password.");
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <div className="min-h-screen w-screen bg-[#070A12] text-slate-100 flex items-center justify-center p-4 sm:p-6 overflow-y-auto">
+      <div className="w-full max-w-md bg-[#0E1322] border border-slate-800/90 rounded-3xl p-6 sm:p-8 shadow-2xl space-y-6 animate-fade-in">
+        <AuthBrandHeader
+          title="Sign in to JobTrack"
+          subtitle="Access your private job application and interview pipeline"
+        />
+
+        {authNotice && !error && (
+          <div className="p-3 rounded-xl bg-blue-500/10 border border-blue-500/30 text-blue-300 text-xs font-medium text-center">
+            {authNotice}
+          </div>
+        )}
+
+        {error && (
+          <div role="alert" className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-300 text-xs font-semibold">
+            {error}
+          </div>
+        )}
+
+        <form onSubmit={handleSubmit} noValidate className="space-y-4 text-xs">
+          <div>
+            <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1.5">
+              Email Address
+            </label>
+            <input
+              type="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              placeholder="you@example.com"
+              autoComplete="email"
+              required
+              className="w-full px-3.5 py-2.5 rounded-xl bg-[#131B2E] border border-slate-700/80 text-xs font-medium text-white placeholder-slate-500 focus:outline-hidden focus:border-blue-500"
+            />
+          </div>
+
+          <div>
+            <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1.5">
+              Password
+            </label>
+            <div className="relative">
+              <input
+                type={showPassword ? "text" : "password"}
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="Enter your password"
+                autoComplete="current-password"
+                required
+                className="w-full px-3.5 py-2.5 pr-16 rounded-xl bg-[#131B2E] border border-slate-700/80 text-xs font-medium text-white placeholder-slate-500 focus:outline-hidden focus:border-blue-500"
+              />
+              <button
+                type="button"
+                onClick={() => setShowPassword(s => !s)}
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-[11px] font-semibold text-slate-400 hover:text-white cursor-pointer"
+              >
+                {showPassword ? "Hide" : "Show"}
+              </button>
+            </div>
+          </div>
+
+          <button
+            type="submit"
+            disabled={submitting}
+            className="w-full py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 disabled:bg-slate-700 disabled:cursor-not-allowed text-white font-bold text-xs shadow-lg shadow-blue-600/20 transition flex items-center justify-center gap-2 cursor-pointer"
+          >
+            {submitting && (
+              <span className="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin"></span>
+            )}
+            <span>{submitting ? "Signing In..." : "Sign In to Dashboard"}</span>
+          </button>
+        </form>
+
+        <div className="pt-4 border-t border-slate-800/80 text-center text-xs text-slate-400">
+          Don't have an account?{" "}
+          <button
+            type="button"
+            onClick={() => navigateAuthView("register")}
+            className="font-bold text-blue-400 hover:text-blue-300 cursor-pointer"
+          >
+            Create Account
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function RegisterPage() {
+  const { register, navigateAuthView } = useAuth();
+  const [fullName, setFullName] = useState("");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
+  const [error, setError] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    setError("");
+
+    const cleanName = fullName.trim();
+    const cleanEmail = email.trim().toLowerCase();
+
+    if (cleanName.length < 2) {
+      setError("Full name must be at least 2 characters.");
+      return;
+    }
+    if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      setError("Please enter a valid email address.");
+      return;
+    }
+    if (password.length < 6) {
+      setError("Password must be at least 6 characters long.");
+      return;
+    }
+    if (password !== confirmPassword) {
+      setError("Password and confirm password do not match.");
+      return;
+    }
+
+    try {
+      setSubmitting(true);
+      await register(cleanName, cleanEmail, password, confirmPassword);
+    } catch (err) {
+      setError(err.message || "Unable to register account.");
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <div className="min-h-screen w-screen bg-[#070A12] text-slate-100 flex items-center justify-center p-4 sm:p-6 overflow-y-auto">
+      <div className="w-full max-w-md bg-[#0E1322] border border-slate-800/90 rounded-3xl p-6 sm:p-8 shadow-2xl space-y-6 animate-fade-in">
+        <AuthBrandHeader
+          title="Create your JobTrack account"
+          subtitle="Start tracking applications, interviews, and offers privately"
+        />
+
+        {error && (
+          <div role="alert" className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-300 text-xs font-semibold">
+            {error}
+          </div>
+        )}
+
+        <form onSubmit={handleSubmit} noValidate className="space-y-3.5 text-xs">
+          <div>
+            <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1">
+              Full Name
+            </label>
+            <input
+              type="text"
+              value={fullName}
+              onChange={(e) => setFullName(e.target.value)}
+              placeholder="e.g. Naga Chiranjeevi"
+              autoComplete="name"
+              required
+              className="w-full px-3.5 py-2.5 rounded-xl bg-[#131B2E] border border-slate-700/80 text-xs font-medium text-white placeholder-slate-500 focus:outline-hidden focus:border-blue-500"
+            />
+          </div>
+
+          <div>
+            <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1">
+              Email Address
+            </label>
+            <input
+              type="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              placeholder="you@example.com"
+              autoComplete="email"
+              required
+              className="w-full px-3.5 py-2.5 rounded-xl bg-[#131B2E] border border-slate-700/80 text-xs font-medium text-white placeholder-slate-500 focus:outline-hidden focus:border-blue-500"
+            />
+          </div>
+
+          <div>
+            <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1">
+              Password
+            </label>
+            <div className="relative">
+              <input
+                type={showPassword ? "text" : "password"}
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="Minimum 6 characters"
+                autoComplete="new-password"
+                required
+                className="w-full px-3.5 py-2.5 pr-16 rounded-xl bg-[#131B2E] border border-slate-700/80 text-xs font-medium text-white placeholder-slate-500 focus:outline-hidden focus:border-blue-500"
+              />
+              <button
+                type="button"
+                onClick={() => setShowPassword(s => !s)}
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-[11px] font-semibold text-slate-400 hover:text-white cursor-pointer"
+              >
+                {showPassword ? "Hide" : "Show"}
+              </button>
+            </div>
+          </div>
+
+          <div>
+            <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1">
+              Confirm Password
+            </label>
+            <input
+              type={showPassword ? "text" : "password"}
+              value={confirmPassword}
+              onChange={(e) => setConfirmPassword(e.target.value)}
+              placeholder="Re-enter your password"
+              autoComplete="new-password"
+              required
+              className="w-full px-3.5 py-2.5 rounded-xl bg-[#131B2E] border border-slate-700/80 text-xs font-medium text-white placeholder-slate-500 focus:outline-hidden focus:border-blue-500"
+            />
+          </div>
+
+          <button
+            type="submit"
+            disabled={submitting}
+            className="w-full py-2.5 mt-1 rounded-xl bg-blue-600 hover:bg-blue-500 disabled:bg-slate-700 disabled:cursor-not-allowed text-white font-bold text-xs shadow-lg shadow-blue-600/20 transition flex items-center justify-center gap-2 cursor-pointer"
+          >
+            {submitting && (
+              <span className="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin"></span>
+            )}
+            <span>{submitting ? "Creating Account..." : "Create Account"}</span>
+          </button>
+        </form>
+
+        <div className="pt-4 border-t border-slate-800/80 text-center text-xs text-slate-400">
+          Already have an account?{" "}
+          <button
+            type="button"
+            onClick={() => navigateAuthView("login")}
+            className="font-bold text-blue-400 hover:text-blue-300 cursor-pointer"
+          >
+            Sign In
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function ProtectedRoute({ children }) {
+  const { isAuthenticated, authReady, authView } = useAuth();
+
+  if (!authReady) {
+    return (
+      <div className="h-screen w-screen flex items-center justify-center bg-[#070A12] flex-col gap-4">
+        <div className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-blue-600 to-indigo-600 flex items-center justify-center text-white shadow-xl animate-pulse">
+          <Icon name="briefcase" className="w-6 h-6" />
+        </div>
+        <p className="text-xs text-slate-400 font-medium">Verifying authenticated session...</p>
+      </div>
+    );
+  }
+
+  if (!isAuthenticated) {
+    return authView === "register" ? <RegisterPage /> : <LoginPage />;
+  }
+
+  return children;
+}
+
+// =============================================================================
+// 7. Main Authenticated Dashboard Component
 // =============================================================================
 
 function App() {
+  const { user, logout, updateUserDisplayName } = useAuth();
   // Navigation
   const [activeTab, setActiveTab] = useState("dashboard");
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -485,7 +1044,7 @@ function App() {
   const [interviews, setInterviews] = useState([]);
   const [reminders, setReminders] = useState(null);
   const [dashboardData, setDashboardData] = useState(null);
-  const [applicantName, setApplicantName] = useState("Chiranjeevi");
+  const [applicantName, setApplicantName] = useState(user?.full_name || "Candidate");
   const [loading, setLoading] = useState(true);
 
   // Modals (15 features preserved)
@@ -1678,6 +2237,7 @@ function App() {
                         theme_mode: darkMode ? "dark" : "light",
                       });
                       setApplicantName(newName);
+                      updateUserDisplayName(newName);
                       showToast("Preferences saved!", "success");
                     } catch (err) {
                       showToast(err.message || "Failed to save settings", "error");
@@ -2380,13 +2940,13 @@ function App() {
               <Icon name="log-out" className="w-6 h-6" />
             </div>
             <div>
-              <h3 className="font-bold text-base text-white">Exit JobTrack Pro?</h3>
+              <h3 className="font-bold text-base text-white">Log Out of JobTrack Pro?</h3>
               <p className="text-xs text-slate-400 mt-1">
-                Candidate: <strong className="text-white">{applicantName}</strong>
+                Signed in as: <strong className="text-white">{applicantName}</strong>
               </p>
             </div>
             <p className="text-xs text-slate-400">
-              All {applications.length} applications and interview schedules are saved to disk. Ready to conclude?
+              All {applications.length} applications and interview schedules are saved securely. You will be redirected to the sign-in screen.
             </p>
             <div className="flex justify-center gap-2 pt-2">
               <button
@@ -2396,13 +2956,13 @@ function App() {
                 Keep Working
               </button>
               <button
-                onClick={() => {
+                onClick={async () => {
                   setExitModalOpen(false);
-                  setSessionClosed(true);
+                  await logout();
                 }}
                 className="px-5 py-2 rounded-xl text-xs font-bold bg-rose-600 hover:bg-rose-500 text-white shadow-md cursor-pointer"
               >
-                Conclude Session
+                Log Out
               </button>
             </div>
           </div>
@@ -2413,9 +2973,15 @@ function App() {
   );
 }
 
-// Mount React Root
+// Mount React Root wrapped in AuthProvider + ProtectedRoute
 const rootEl = document.getElementById("root");
 if (rootEl) {
   const root = ReactDOM.createRoot(rootEl);
-  root.render(<App />);
+  root.render(
+    <AuthProvider>
+      <ProtectedRoute>
+        <App />
+      </ProtectedRoute>
+    </AuthProvider>
+  );
 }

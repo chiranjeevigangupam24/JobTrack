@@ -4,7 +4,13 @@ from typing import Optional
 
 from fastapi import APIRouter, Query
 
-from src.api.dependencies import AppServiceDep, InterviewServiceDep, StorageDep
+from src.api.dependencies import (
+    AppServiceDep,
+    CurrentUserDep,
+    DbSessionDep,
+    InterviewServiceDep,
+)
+from src.core.config import get_database_url
 from src.models.application import (
     ApplicationStatus,
     InterviewMode,
@@ -19,6 +25,7 @@ from src.models.schemas import (
     LogsResponse,
     MetadataResponse,
 )
+from src.storage.database import ApplicationORM
 from src.utils.date_utils import get_current_date
 from src.utils.logger import get_active_log_file, get_logger, get_recent_logs
 
@@ -27,16 +34,16 @@ router = APIRouter()
 
 
 @router.get("/health", response_model=HealthResponse, tags=["System"])
-def health_check(storage: StorageDep, app_service: AppServiceDep):
-    """Health check endpoint confirming backend availability, storage path, and log diagnostics."""
-    apps = app_service.get_all_applications()
+def health_check(db: DbSessionDep):
+    """Public health check endpoint confirming backend availability and database readiness."""
+    total_apps = db.query(ApplicationORM).count()
     return HealthResponse(
         status="online",
         service="JobTrack Pro API",
-        version="2.1.0",
-        storage_dir=str(storage.data_dir),
+        version="2.2.0",
+        storage_dir=get_database_url(),
         log_file=get_active_log_file(),
-        applications_loaded=len(apps),
+        applications_loaded=total_apps,
     )
 
 
@@ -55,6 +62,7 @@ def get_metadata():
 
 @router.get("/logs", response_model=LogsResponse, tags=["System"])
 def view_recent_logs(
+    _current_user: CurrentUserDep,
     limit: int = Query(50, ge=1, le=250, description="Maximum number of recent log records to return"),
     level: Optional[str] = Query(None, description="Optional level filter: DEBUG, INFO, WARNING, ERROR"),
 ):

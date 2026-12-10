@@ -57,11 +57,7 @@ class InterviewService:
         Raises:
             RecordNotFoundError: If parent application does not exist.
         """
-        app = self.app_service.get_application_by_id(application_id)
-        if not app:
-            raise RecordNotFoundError(
-                f"Cannot schedule interview: Application '{application_id}' does not exist."
-            )
+        app = self.app_service.require_owned_application(application_id)
 
         interview = Interview(
             application_id=app.application_id,
@@ -104,9 +100,7 @@ class InterviewService:
         Raises:
             RecordNotFoundError: If application does not exist.
         """
-        app = self.app_service.get_application_by_id(application_id)
-        if not app:
-            raise RecordNotFoundError(f"Application '{application_id}' not found.")
+        app = self.app_service.require_owned_application(application_id)
 
         return sorted(
             app.interviews,
@@ -141,9 +135,7 @@ class InterviewService:
         outcome: Optional[str] = None,
     ) -> Interview:
         """Update fields of an existing interview and persist changes."""
-        app = self.app_service.get_application_by_id(application_id)
-        if not app:
-            raise RecordNotFoundError(f"Application '{application_id}' not found.")
+        app = self.app_service.require_owned_application(application_id)
 
         interview = app.get_interview(interview_id)
         if not interview:
@@ -172,9 +164,7 @@ class InterviewService:
         self, application_id: str, interview_id: str, cancellation_reason: str = ""
     ) -> Interview:
         """Mark an interview as Cancelled with optional notes."""
-        app = self.app_service.get_application_by_id(application_id)
-        if not app:
-            raise RecordNotFoundError(f"Application '{application_id}' not found.")
+        app = self.app_service.require_owned_application(application_id)
 
         interview = app.get_interview(interview_id)
         if not interview:
@@ -205,9 +195,7 @@ class InterviewService:
         notes: str = "",
     ) -> Interview:
         """Record the outcome (Passed/Failed/Pending) and mark interview as Completed."""
-        app = self.app_service.get_application_by_id(application_id)
-        if not app:
-            raise RecordNotFoundError(f"Application '{application_id}' not found.")
+        app = self.app_service.require_owned_application(application_id)
 
         interview = app.get_interview(interview_id)
         if not interview:

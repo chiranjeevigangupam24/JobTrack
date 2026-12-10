@@ -294,11 +294,13 @@ class JobApplication:
         notes: str = "",
         applicant_name: Optional[str] = None,
         application_id: Optional[str] = None,
+        user_id: Optional[str] = None,
         created_at: Optional[str] = None,
         updated_at: Optional[str] = None,
         interviews: Optional[List[Interview]] = None,
     ):
         self.application_id = application_id or f"APP-{uuid.uuid4().hex[:8].upper()}"
+        self.user_id = user_id
         self.applicant_name = str(applicant_name).strip() if applicant_name else "Naga Chiranjeevi"
         self.company_name = validate_required(company_name, "Company name")
         self.job_role = validate_required(job_role, "Job role")
@@ -422,6 +424,7 @@ class JobApplication:
             "status": self.status.value,
             "notes": self.notes,
             "applicant_name": self.applicant_name,
+            "user_id": self.user_id,
             "created_at": self.created_at,
             "updated_at": self.updated_at,
             "interviews": [iv.to_dict() for iv in self.interviews],
@@ -439,6 +442,7 @@ class JobApplication:
 
         return cls(
             application_id=data.get("application_id"),
+            user_id=data.get("user_id"),
             company_name=data.get("company_name", ""),
             job_role=data.get("job_role", ""),
             location=data.get("location", "Not Specified"),

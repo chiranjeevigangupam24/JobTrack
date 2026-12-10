@@ -5,7 +5,7 @@ and persistence synchronization.
 """
 
 from datetime import datetime
-from typing import List, Optional
+from typing import Any, List, Optional
 
 from src.models.application import ApplicationStatus, JobApplication
 from src.storage.json_storage import JSONStorage
@@ -29,8 +29,9 @@ class RecordNotFoundError(ApplicationServiceError):
 class ApplicationService:
     """Service handling job application lifecycle and query operations."""
 
-    def __init__(self, storage: Optional[JSONStorage] = None):
+    def __init__(self, storage: Optional[Any] = None, user_id: Optional[str] = None):
         self.storage = storage or JSONStorage()
+        self.user_id = user_id or getattr(self.storage, "user_id", None)
         self._applications: List[JobApplication] = []
         self.reload()
 
@@ -80,6 +81,7 @@ class ApplicationService:
             status=status,
             notes=notes,
             applicant_name=applicant_name,
+            user_id=self.user_id,
         )
         self._applications.append(app)
         self._persist()
@@ -105,6 +107,16 @@ class ApplicationService:
                 return app
         return None
 
+    @require_non_empty_id("application_id")
+    def require_owned_application(self, application_id: str) -> JobApplication:
+        """Return an owned application or raise UnauthorizedAccessError (403) / RecordNotFoundError (404)."""
+        app = self.get_application_by_id(application_id)
+        if app:
+            return app
+        if hasattr(self.storage, "check_application_ownership"):
+            self.storage.check_application_ownership(application_id)
+        raise RecordNotFoundError(f"Application with ID '{application_id}' not found.")
+
     @audit_action("UPDATE_APPLICATION")
     @require_non_empty_id("application_id")
     @measure_time(slow_threshold_ms=150.0)
@@ -122,9 +134,7 @@ class ApplicationService:
             RecordNotFoundError: If ID does not match any application.
         """
         self.reload()
-        app = self.get_application_by_id(application_id)
-        if not app:
-            raise RecordNotFoundError(f"Application with ID '{application_id}' not found.")
+        app = self.require_owned_application(application_id)
 
         app.update(**kwargs)
         self._persist()
@@ -146,9 +156,7 @@ class ApplicationService:
             RecordNotFoundError: If application does not exist.
         """
         self.reload()
-        app = self.get_application_by_id(application_id)
-        if not app:
-            raise RecordNotFoundError(f"Application with ID '{application_id}' not found.")
+        app = self.require_owned_application(application_id)
 
         self._applications = [a for a in self._applications if a.application_id != app.application_id]
         self._persist()

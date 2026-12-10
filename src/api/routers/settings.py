@@ -2,7 +2,7 @@
 
 from fastapi import APIRouter
 
-from src.api.dependencies import ReminderServiceDep, StorageDep
+from src.api.dependencies import CurrentUserDep, DbSessionDep, ReminderServiceDep, StorageDep
 from src.models.schemas import (
     SettingsResponse,
     SettingsUpdateRequest,
@@ -26,6 +26,8 @@ def update_settings(
     req: SettingsUpdateRequest,
     storage: StorageDep,
     reminder_service: ReminderServiceDep,
+    current_user: CurrentUserDep,
+    db: DbSessionDep,
 ):
     """Validate and atomically persist user preferences."""
     settings = storage.load_settings()
@@ -34,6 +36,10 @@ def update_settings(
     for key, val in updates.items():
         if val is not None:
             settings[key] = val
+
+    if req.applicant_name is not None and req.applicant_name.strip():
+        current_user.full_name = req.applicant_name.strip()
+        db.commit()
 
     if req.reminder_window_days is not None:
         reminder_service.default_window_days = req.reminder_window_days

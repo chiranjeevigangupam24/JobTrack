@@ -1,13 +1,14 @@
 """JobTrack Pro — FastAPI Backend Server & RESTful API Gateway.
 
 Orchestrates the JobTrack Pro web platform using modern FastAPI & Python patterns:
-- Lifespan Event Manager (`@asynccontextmanager`): Startup telemetry & graceful shutdown.
+- JWT Authentication & Authorization (`src/core/security.py`, `src/services/auth_service.py`)
+- SQLite + SQLAlchemy 2.0 Persistence (`src/storage/database.py`, `src/storage/sqlite_storage.py`)
+- Lifespan Event Manager (`@asynccontextmanager`): Database initialization & shutdown logging.
 - HTTP Observability Middleware: Correlation IDs (`ContextVar`), latency headers, & request logs.
 - Global Exception Handlers (`@app.exception_handler`): Consistent REST error contracts.
-- Modular `APIRouter` Architecture: Clean separation across System, Dashboard,
-  Applications, Interviews, Analytics/Exports, and Settings routers.
-- Dependency Injection (`Depends`): Shared domain services & query parameter models.
-- Pydantic v2 Contracts: Validated request DTOs and OpenAPI `response_model` schemas.
+- Modular `APIRouter` Architecture: Auth, System, Dashboard, Applications, Interviews,
+  Analytics/Exports, and Settings routers.
+- Dependency Injection (`Depends`): JWT user resolution, DB sessions, & user-scoped services.
 """
 
 from contextlib import asynccontextmanager
@@ -28,47 +29,41 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from src.api.dependencies import registry
-from src.api.routers import analytics, applications, dashboard, interviews, settings, system
+from src.api.routers import analytics, applications, auth, dashboard, interviews, settings, system
+from src.core.config import get_database_url
 from src.services.application_service import RecordNotFoundError
+from src.services.auth_service import DuplicateEmailError, InvalidCredentialsError
+from src.storage.database import init_db
 from src.storage.json_storage import StorageError
+from src.storage.sqlite_storage import UnauthorizedAccessError
 from src.utils.logger import configure_logging, get_active_log_file, get_logger, request_id_ctx
 from src.utils.validators import ValidationError
 
 configure_logging()
 logger = get_logger("api.server")
 
-# Re-export service singletons for convenience / backwards compatibility
-storage = registry.storage
-app_service = registry.app_service
-interview_service = registry.interview_service
-reminder_service = registry.reminder_service
-analytics_service = registry.analytics_service
-csv_exporter = registry.csv_exporter
-
 
 OPENAPI_TAGS = [
+    {"name": "Authentication", "description": "User registration, JWT login, profile lookup, and logout."},
     {"name": "System", "description": "Health checks, enum metadata, and live structured log inspection."},
-    {"name": "Dashboard", "description": "Aggregated KPIs, stage distributions, and urgent reminders."},
-    {"name": "Applications", "description": "Full CRUD, keyword search, and multi-criteria filtering."},
+    {"name": "Dashboard", "description": "User-scoped KPIs, stage distributions, and urgent reminders."},
+    {"name": "Applications", "description": "User-owned CRUD, keyword search, and multi-criteria filtering."},
     {"name": "Interviews", "description": "Round scheduling, updates, outcomes, and cancellations."},
     {"name": "Reminders", "description": "Today's schedule, upcoming rounds, and overdue deadlines."},
-    {"name": "Analytics", "description": "Funnel conversion ratios and breakdown metrics."},
+    {"name": "Analytics", "description": "User-specific funnel conversion ratios and breakdown metrics."},
     {"name": "Exports", "description": "Spreadsheet-safe CSV streaming with formula injection defense."},
     {"name": "Settings", "description": "Candidate preferences and reminder lookahead configuration."},
-    {"name": "Demo", "description": "Sample dataset seeding for demonstrations."},
+    {"name": "Demo", "description": "Sample dataset seeding for the authenticated user."},
 ]
 
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     """FastAPI lifespan context manager executed on startup and shutdown."""
-    app_service.reload()
-    count = len(app_service.get_all_applications())
+    init_db()
     logger.info(
-        "JobTrack Pro API starting | storage=%s | records=%d | log_file=%s",
-        storage.data_dir,
-        count,
+        "JobTrack Pro API starting | database=%s | log_file=%s",
+        get_database_url(),
         get_active_log_file() or "memory-only",
     )
     yield
@@ -79,9 +74,9 @@ app = FastAPI(
     title="JobTrack Pro API",
     description=(
         "Production-grade RESTful API for JobTrack Pro — Personal Job Application "
-        "& Interview Pipeline Manager built with FastAPI, Pydantic v2, Decorators, and Structured Logging."
+        "& Interview Pipeline Manager with JWT Authentication, User Isolation, SQLite ORM, and Pydantic v2."
     ),
-    version="2.1.0",
+    version="2.2.0",
     docs_url="/docs",
     redoc_url="/redoc",
     openapi_tags=OPENAPI_TAGS,
@@ -145,9 +140,10 @@ async def request_observability_middleware(request: Request, call_next):
 # ------------------------------------------------------------------------------
 
 
-def _error_response(status_code: int, error_code: str, detail: str) -> JSONResponse:
+def _error_response(status_code: int, error_code: str, detail: str, headers=None) -> JSONResponse:
     return JSONResponse(
         status_code=status_code,
+        headers=headers,
         content={
             "success": False,
             "error_code": error_code,
@@ -155,6 +151,29 @@ def _error_response(status_code: int, error_code: str, detail: str) -> JSONRespo
             "request_id": request_id_ctx.get("-"),
         },
     )
+
+
+@app.exception_handler(DuplicateEmailError)
+async def handle_duplicate_email(_request: Request, exc: DuplicateEmailError):
+    logger.warning("409 DuplicateEmailError: %s", exc)
+    return _error_response(409, "DUPLICATE_EMAIL", str(exc))
+
+
+@app.exception_handler(InvalidCredentialsError)
+async def handle_invalid_credentials(_request: Request, exc: InvalidCredentialsError):
+    logger.warning("401 InvalidCredentialsError: %s", exc)
+    return _error_response(
+        401,
+        "INVALID_CREDENTIALS",
+        str(exc),
+        headers={"WWW-Authenticate": "Bearer"},
+    )
+
+
+@app.exception_handler(UnauthorizedAccessError)
+async def handle_unauthorized_access(_request: Request, exc: UnauthorizedAccessError):
+    logger.warning("403 UnauthorizedAccessError: %s", exc)
+    return _error_response(403, "FORBIDDEN", str(exc))
 
 
 @app.exception_handler(RecordNotFoundError)
@@ -202,6 +221,7 @@ async def handle_pydantic_validation(_request: Request, exc: RequestValidationEr
 # ------------------------------------------------------------------------------
 
 _ROUTERS = [
+    auth.router,
     system.router,
     dashboard.router,
     applications.router,
