@@ -3,6 +3,7 @@
 from typing import Optional
 
 from fastapi import APIRouter, Query
+from sqlalchemy.engine import make_url
 
 from src.api.dependencies import (
     AppServiceDep,
@@ -37,11 +38,12 @@ router = APIRouter()
 def health_check(db: DbSessionDep):
     """Public health check endpoint confirming backend availability and database readiness."""
     total_apps = db.query(ApplicationORM).count()
+    masked_db_url = make_url(get_database_url()).render_as_string(hide_password=True)
     return HealthResponse(
         status="online",
         service="JobTrack Pro API",
         version="2.2.0",
-        storage_dir=get_database_url(),
+        storage_dir=masked_db_url,
         log_file=get_active_log_file(),
         applications_loaded=total_apps,
     )

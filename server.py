@@ -28,6 +28,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
+from sqlalchemy.engine import make_url
 
 from src.api.routers import analytics, applications, auth, dashboard, interviews, settings, system
 from src.core.config import get_database_url
@@ -61,9 +62,10 @@ OPENAPI_TAGS = [
 async def lifespan(_app: FastAPI):
     """FastAPI lifespan context manager executed on startup and shutdown."""
     init_db()
+    masked_db = make_url(get_database_url()).render_as_string(hide_password=True)
     logger.info(
         "JobTrack Pro API starting | database=%s | log_file=%s",
-        get_database_url(),
+        masked_db,
         get_active_log_file() or "memory-only",
     )
     yield
