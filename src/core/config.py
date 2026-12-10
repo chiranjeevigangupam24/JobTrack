@@ -61,6 +61,8 @@ def get_database_url() -> str:
     """Resolve the database connection URL from environment or safe local SQLite path."""
     env_url = os.environ.get("DATABASE_URL", "").strip()
     if env_url:
+        if env_url.startswith("postgres://"):
+            env_url = env_url.replace("postgres://", "postgresql://", 1)
         return env_url
 
     is_serverless = bool(os.environ.get("VERCEL") or os.environ.get("AWS_LAMBDA_FUNCTION_NAME"))
