@@ -1,1 +1,10 @@
-[]
+[
+    {
+        "id": "USR-BE512399",
+        "full_name": "chiranjeevi  gangupam",
+        "email": "gangupamchiru@gmail.com",
+        "hashed_password": "$2b$12$11HFulhsyWGbVYRuf7R/LuAN8wtAJ8ObSV4VH12cGNS5C4SmF.dbi",
+        "is_active": true,
+        "created_at": "2026-12-11T09:25:47"
+    }
+]

@@ -3,5 +3,14 @@
     "theme_mode": "light",
     "reminder_window_days": 14,
     "default_application_status": "Applied",
-    "date_display_format": "%d-%m-%Y"
+    "date_display_format": "%d-%m-%Y",
+    "user_preferences": {
+        "USR-BE512399": {
+            "applicant_name": "chiranjeevi  gangupam",
+            "theme_mode": "dark",
+            "reminder_window_days": 7,
+            "default_application_status": "Applied",
+            "date_display_format": "%Y-%m-%d"
+        }
+    }
 }
