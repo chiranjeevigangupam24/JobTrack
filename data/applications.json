@@ -14,6 +14,7 @@
         "status": "Applied",
         "notes": "dgdfg",
         "applicant_name": "Naga Chiranjeevi",
+        "user_id": null,
         "created_at": "2026-10-26T19:24:06",
         "updated_at": "2026-10-26T19:24:06",
         "interviews": []
@@ -33,6 +34,7 @@
         "status": "Interview",
         "notes": "Referred by senior software engineer. Round 1 coding passed.",
         "applicant_name": "Naga Chiranjeevi",
+        "user_id": null,
         "created_at": "2026-11-04T19:51:13",
         "updated_at": "2026-11-04T19:51:13",
         "interviews": [
@@ -81,6 +83,7 @@
         "status": "Offer Received",
         "notes": "Official offer letter received! Base: $135k + stock options.",
         "applicant_name": "Naga Chiranjeevi",
+        "user_id": null,
         "created_at": "2026-11-04T19:51:13",
         "updated_at": "2026-11-04T19:51:13",
         "interviews": [
@@ -129,6 +132,7 @@
         "status": "Assessment",
         "notes": "HackerRank OA link received. 90 minutes test.",
         "applicant_name": "Naga Chiranjeevi",
+        "user_id": null,
         "created_at": "2026-11-04T19:51:13",
         "updated_at": "2026-11-04T19:51:13",
         "interviews": []
@@ -148,6 +152,7 @@
         "status": "Applied",
         "notes": "Applied via company portal after recruiter reach-out on LinkedIn.",
         "applicant_name": "Naga Chiranjeevi",
+        "user_id": null,
         "created_at": "2026-11-04T19:51:13",
         "updated_at": "2026-11-04T19:51:13",
         "interviews": []
@@ -167,6 +172,7 @@
         "status": "Selected",
         "notes": "Offer accepted! Excited to mentor budding engineers.",
         "applicant_name": "Naga Chiranjeevi",
+        "user_id": null,
         "created_at": "2026-11-04T19:51:13",
         "updated_at": "2026-11-04T19:51:13",
         "interviews": [
@@ -201,6 +207,7 @@
         "status": "Interview",
         "notes": "Referred by senior software engineer. Round 1 coding passed.",
         "applicant_name": "Naga Chiranjeevi",
+        "user_id": null,
         "created_at": "2026-11-04T19:52:42",
         "updated_at": "2026-11-04T19:52:42",
         "interviews": [
@@ -249,6 +256,7 @@
         "status": "Offer Received",
         "notes": "Official offer letter received! Base: $135k + stock options.",
         "applicant_name": "Naga Chiranjeevi",
+        "user_id": null,
         "created_at": "2026-11-04T19:52:42",
         "updated_at": "2026-11-04T19:52:42",
         "interviews": [
@@ -297,6 +305,7 @@
         "status": "Assessment",
         "notes": "HackerRank OA link received. 90 minutes test.",
         "applicant_name": "Naga Chiranjeevi",
+        "user_id": null,
         "created_at": "2026-11-04T19:52:42",
         "updated_at": "2026-11-04T19:52:42",
         "interviews": []
@@ -316,6 +325,7 @@
         "status": "Applied",
         "notes": "Applied via company portal after recruiter reach-out on LinkedIn.",
         "applicant_name": "Naga Chiranjeevi",
+        "user_id": null,
         "created_at": "2026-11-04T19:52:42",
         "updated_at": "2026-11-04T19:52:42",
         "interviews": []
@@ -335,6 +345,7 @@
         "status": "Selected",
         "notes": "Offer accepted! Excited to mentor budding engineers.",
         "applicant_name": "Naga Chiranjeevi",
+        "user_id": null,
         "created_at": "2026-11-04T19:52:42",
         "updated_at": "2026-11-04T19:52:42",
         "interviews": [
@@ -369,6 +380,7 @@
         "status": "Interview",
         "notes": "Referred by senior software engineer. Round 1 coding passed.",
         "applicant_name": "Naga Chiranjeevi",
+        "user_id": null,
         "created_at": "2026-11-04T20:12:05",
         "updated_at": "2026-11-04T20:12:05",
         "interviews": [
@@ -417,6 +429,7 @@
         "status": "Offer Received",
         "notes": "Official offer letter received! Base: $135k + stock options.",
         "applicant_name": "Naga Chiranjeevi",
+        "user_id": null,
         "created_at": "2026-11-04T20:12:05",
         "updated_at": "2026-11-04T20:12:05",
         "interviews": [
@@ -465,6 +478,7 @@
         "status": "Assessment",
         "notes": "HackerRank OA link received. 90 minutes test.",
         "applicant_name": "Naga Chiranjeevi",
+        "user_id": null,
         "created_at": "2026-11-04T20:12:05",
         "updated_at": "2026-11-04T20:12:05",
         "interviews": []
@@ -484,6 +498,7 @@
         "status": "Applied",
         "notes": "Applied via company portal after recruiter reach-out on LinkedIn.",
         "applicant_name": "Naga Chiranjeevi",
+        "user_id": null,
         "created_at": "2026-11-04T20:12:05",
         "updated_at": "2026-11-04T20:12:05",
         "interviews": []
@@ -503,6 +518,7 @@
         "status": "Selected",
         "notes": "Offer accepted! Excited to mentor budding engineers.",
         "applicant_name": "Naga Chiranjeevi",
+        "user_id": null,
         "created_at": "2026-11-04T20:12:05",
         "updated_at": "2026-11-04T20:12:05",
         "interviews": [
@@ -537,6 +553,7 @@
         "status": "Interview",
         "notes": "Referred by senior software engineer. Round 1 coding passed.",
         "applicant_name": "Naga Chiranjeevi",
+        "user_id": null,
         "created_at": "2026-11-04T20:13:30",
         "updated_at": "2026-11-04T20:13:30",
         "interviews": [
@@ -585,6 +602,7 @@
         "status": "Offer Received",
         "notes": "Official offer letter received! Base: $135k + stock options.",
         "applicant_name": "Naga Chiranjeevi",
+        "user_id": null,
         "created_at": "2026-11-04T20:13:30",
         "updated_at": "2026-11-04T20:13:30",
         "interviews": [
@@ -633,6 +651,7 @@
         "status": "Applied",
         "notes": "Applied via company portal after recruiter reach-out on LinkedIn.",
         "applicant_name": "Naga Chiranjeevi",
+        "user_id": null,
         "created_at": "2026-11-04T20:13:30",
         "updated_at": "2026-11-04T20:13:30",
         "interviews": []
@@ -652,6 +671,7 @@
         "status": "Selected",
         "notes": "Offer accepted! Excited to mentor budding engineers.",
         "applicant_name": "Naga Chiranjeevi",
+        "user_id": null,
         "created_at": "2026-11-04T20:13:30",
         "updated_at": "2026-11-04T20:13:30",
         "interviews": [
@@ -686,6 +706,7 @@
         "status": "Interview",
         "notes": "Referred by senior software engineer. Round 1 coding passed.",
         "applicant_name": "Naga Chiranjeevi",
+        "user_id": null,
         "created_at": "2026-11-04T20:33:08",
         "updated_at": "2026-11-04T20:33:08",
         "interviews": [
@@ -734,6 +755,7 @@
         "status": "Applied",
         "notes": "Applied via company portal after recruiter reach-out on LinkedIn.",
         "applicant_name": "Naga Chiranjeevi",
+        "user_id": null,
         "created_at": "2026-11-04T20:33:08",
         "updated_at": "2026-11-04T20:33:08",
         "interviews": []
@@ -753,6 +775,7 @@
         "status": "Selected",
         "notes": "Offer accepted! Excited to mentor budding engineers.",
         "applicant_name": "Naga Chiranjeevi",
+        "user_id": null,
         "created_at": "2026-11-04T20:33:08",
         "updated_at": "2026-11-04T20:33:08",
         "interviews": [
@@ -787,6 +810,7 @@
         "status": "Interview",
         "notes": "Referred by senior software engineer. Round 1 coding passed.",
         "applicant_name": "Chiranjeevi",
+        "user_id": null,
         "created_at": "2026-11-04T20:49:32",
         "updated_at": "2026-11-04T20:49:32",
         "interviews": [
@@ -835,6 +859,7 @@
         "status": "Assessment",
         "notes": "HackerRank OA link received. 90 minutes test.",
         "applicant_name": "Chiranjeevi",
+        "user_id": null,
         "created_at": "2026-11-04T20:49:32",
         "updated_at": "2026-11-04T20:49:32",
         "interviews": []
@@ -854,6 +879,7 @@
         "status": "Applied",
         "notes": "Applied via company portal after recruiter reach-out on LinkedIn.",
         "applicant_name": "Chiranjeevi",
+        "user_id": null,
         "created_at": "2026-11-04T20:49:32",
         "updated_at": "2026-11-04T20:49:32",
         "interviews": []
@@ -873,6 +899,7 @@
         "status": "Selected",
         "notes": "Offer accepted! Excited to mentor budding engineers.",
         "applicant_name": "Chiranjeevi",
+        "user_id": null,
         "created_at": "2026-11-04T20:49:32",
         "updated_at": "2026-11-04T20:49:32",
         "interviews": [
@@ -907,6 +934,7 @@
         "status": "Interview",
         "notes": "Referred by senior software engineer. Round 1 coding passed.",
         "applicant_name": "Naga Chiranjeevi",
+        "user_id": null,
         "created_at": "2026-11-04T20:51:16",
         "updated_at": "2026-11-04T20:51:16",
         "interviews": [
@@ -955,6 +983,7 @@
         "status": "Assessment",
         "notes": "HackerRank OA link received. 90 minutes test.",
         "applicant_name": "Naga Chiranjeevi",
+        "user_id": null,
         "created_at": "2026-11-04T20:51:16",
         "updated_at": "2026-11-04T20:51:16",
         "interviews": []
@@ -974,6 +1003,7 @@
         "status": "Applied",
         "notes": "Applied via company portal after recruiter reach-out on LinkedIn.",
         "applicant_name": "Naga Chiranjeevi",
+        "user_id": null,
         "created_at": "2026-11-04T20:51:16",
         "updated_at": "2026-11-04T20:51:16",
         "interviews": []
@@ -993,6 +1023,7 @@
         "status": "Selected",
         "notes": "Offer accepted! Excited to mentor budding engineers.",
         "applicant_name": "Naga Chiranjeevi",
+        "user_id": null,
         "created_at": "2026-11-04T20:51:16",
         "updated_at": "2026-11-04T20:51:16",
         "interviews": [
@@ -1027,6 +1058,7 @@
         "status": "Interview",
         "notes": "Referred by senior software engineer. Round 1 coding passed.",
         "applicant_name": "Naga Chiranjeevi",
+        "user_id": null,
         "created_at": "2026-11-04T20:53:17",
         "updated_at": "2026-11-04T20:53:17",
         "interviews": [
@@ -1075,6 +1107,7 @@
         "status": "Assessment",
         "notes": "HackerRank OA link received. 90 minutes test.",
         "applicant_name": "Naga Chiranjeevi",
+        "user_id": null,
         "created_at": "2026-11-04T20:53:17",
         "updated_at": "2026-11-04T20:53:17",
         "interviews": []
@@ -1094,6 +1127,7 @@
         "status": "Applied",
         "notes": "Applied via company portal after recruiter reach-out on LinkedIn.",
         "applicant_name": "Naga Chiranjeevi",
+        "user_id": null,
         "created_at": "2026-11-04T20:53:17",
         "updated_at": "2026-11-04T20:53:17",
         "interviews": []
@@ -1113,6 +1147,7 @@
         "status": "Selected",
         "notes": "Offer accepted! Excited to mentor budding engineers.",
         "applicant_name": "Naga Chiranjeevi",
+        "user_id": null,
         "created_at": "2026-11-04T20:53:17",
         "updated_at": "2026-11-04T20:53:17",
         "interviews": [
@@ -1147,6 +1182,7 @@
         "status": "Interview",
         "notes": "Referred by senior software engineer. Round 1 coding passed.",
         "applicant_name": "Naga Chiranjeevi",
+        "user_id": null,
         "created_at": "2026-11-04T21:06:05",
         "updated_at": "2026-11-04T21:06:05",
         "interviews": [
@@ -1195,6 +1231,7 @@
         "status": "Assessment",
         "notes": "HackerRank OA link received. 90 minutes test.",
         "applicant_name": "Naga Chiranjeevi",
+        "user_id": null,
         "created_at": "2026-11-04T21:06:05",
         "updated_at": "2026-11-04T21:06:05",
         "interviews": []
@@ -1214,6 +1251,7 @@
         "status": "Applied",
         "notes": "Applied via company portal after recruiter reach-out on LinkedIn.",
         "applicant_name": "Naga Chiranjeevi",
+        "user_id": null,
         "created_at": "2026-11-04T21:06:05",
         "updated_at": "2026-11-04T21:06:05",
         "interviews": []
@@ -1233,6 +1271,7 @@
         "status": "Selected",
         "notes": "Offer accepted! Excited to mentor budding engineers.",
         "applicant_name": "Naga Chiranjeevi",
+        "user_id": null,
         "created_at": "2026-11-04T21:06:05",
         "updated_at": "2026-11-04T21:06:05",
         "interviews": [
@@ -1267,6 +1306,7 @@
         "status": "Applied",
         "notes": "Test note",
         "applicant_name": "Naga Chiranjeevi",
+        "user_id": null,
         "created_at": "2026-11-06T00:04:03",
         "updated_at": "2026-11-06T00:04:03",
         "interviews": []
@@ -1286,6 +1326,7 @@
         "status": "Applied",
         "notes": "",
         "applicant_name": "Naga Chiranjeevi",
+        "user_id": null,
         "created_at": "2026-11-06T00:16:15",
         "updated_at": "2026-11-06T00:16:15",
         "interviews": []
@@ -1305,8 +1346,49 @@
         "status": "Applied",
         "notes": "",
         "applicant_name": "Chiranjeevi",
+        "user_id": null,
         "created_at": "2026-11-11T11:39:04",
         "updated_at": "2026-11-11T11:39:04",
+        "interviews": []
+    },
+    {
+        "application_id": "APP-1B5515D9",
+        "company_name": "tcs",
+        "job_role": "web developer",
+        "location": "Remote",
+        "job_type": "Full-time",
+        "job_description": "",
+        "application_date": "2026-12-11",
+        "application_deadline": null,
+        "job_url": "https://tcs.com",
+        "min_salary": 40000.0,
+        "max_salary": 500000.0,
+        "status": "Applied",
+        "notes": "",
+        "applicant_name": "chiranjeevi  gangupam",
+        "user_id": "USR-BE512399",
+        "created_at": "2026-12-11T09:26:34",
+        "updated_at": "2026-12-11T09:26:34",
+        "interviews": []
+    },
+    {
+        "application_id": "APP-B8B1C48C",
+        "company_name": "PWc",
+        "job_role": "software engineer",
+        "location": "Remote",
+        "job_type": "Full-time",
+        "job_description": "",
+        "application_date": "2026-12-11",
+        "application_deadline": null,
+        "job_url": null,
+        "min_salary": null,
+        "max_salary": null,
+        "status": "Applied",
+        "notes": "",
+        "applicant_name": "chiranjeevi  gangupam",
+        "user_id": "USR-BE512399",
+        "created_at": "2026-12-11T09:26:57",
+        "updated_at": "2026-12-11T09:27:06",
         "interviews": []
     }
 ]
