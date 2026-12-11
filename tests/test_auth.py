@@ -5,13 +5,12 @@ from datetime import timedelta
 import pytest
 
 from src.core.security import create_access_token, decode_access_token
-from src.storage.database import UserORM
 
 
 class TestAuthentication:
     """Authentication & JWT authorization test cases."""
 
-    def test_register_user_success(self, client, db_session):
+    def test_register_user_success(self, client, test_storage):
         response = client.post(
             "/api/auth/register",
             json={
@@ -31,11 +30,11 @@ class TestAuthentication:
         assert "hashed_password" not in body["user"]
         assert "password" not in body["user"]
 
-        # Verify password was securely hashed in SQLite (never plain-text)
-        stored_user = db_session.query(UserORM).filter(UserORM.email == "chiru@example.com").first()
+        # Verify password was securely hashed in users.json (never plain-text)
+        stored_user = test_storage.get_user_by_email("chiru@example.com")
         assert stored_user is not None
-        assert stored_user.hashed_password != "SecurePassword123!"
-        assert stored_user.hashed_password.startswith("$2")
+        assert stored_user["hashed_password"] != "SecurePassword123!"
+        assert stored_user["hashed_password"].startswith("$2")
 
     def test_register_duplicate_email_fails(self, client):
         payload = {

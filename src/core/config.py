@@ -1,13 +1,12 @@
 """Environment-driven application configuration for JobTrack Pro.
 
-Loads configuration from environment variables (and an optional local ``.env``
+Loads JWT configuration from environment variables (and an optional local ``.env``
 file via ``python-dotenv``). Never hardcodes secrets or credentials.
 """
 
 import os
 from pathlib import Path
 import secrets
-import tempfile
 from typing import Optional
 
 from dotenv import load_dotenv
@@ -55,30 +54,3 @@ def get_access_token_expire_minutes() -> int:
         return max(1, minutes)
     except ValueError:
         return 60
-
-
-def get_database_url() -> str:
-    """Resolve the database connection URL from environment or safe local SQLite path."""
-    env_url = os.environ.get("DATABASE_URL", "").strip()
-    if env_url:
-        if env_url.startswith("postgres://"):
-            env_url = env_url.replace("postgres://", "postgresql://", 1)
-        return env_url
-
-    is_serverless = bool(os.environ.get("VERCEL") or os.environ.get("AWS_LAMBDA_FUNCTION_NAME"))
-    if is_serverless:
-        db_dir = Path(tempfile.gettempdir()) / "jobtrack_data"
-    else:
-        db_dir = PROJECT_ROOT / "data"
-
-    try:
-        db_dir.mkdir(parents=True, exist_ok=True)
-        probe = db_dir / f".db_probe_{os.getpid()}.tmp"
-        probe.write_text("ok", encoding="utf-8")
-        probe.unlink(missing_ok=True)
-    except OSError:
-        db_dir = Path(tempfile.gettempdir()) / "jobtrack_data"
-        db_dir.mkdir(parents=True, exist_ok=True)
-
-    db_path = (db_dir / "jobtrack.db").resolve()
-    return f"sqlite:///{db_path.as_posix()}"

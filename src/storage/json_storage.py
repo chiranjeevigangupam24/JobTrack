@@ -8,6 +8,7 @@ import json
 import os
 import shutil
 import tempfile
+import threading
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Union
 
@@ -20,6 +21,11 @@ logger = get_logger("storage.json")
 
 class StorageError(Exception):
     """Raised when loading or saving data fails unexpectedly."""
+    pass
+
+
+class UnauthorizedAccessError(Exception):
+    """Raised when an authenticated user attempts to access another user's record."""
     pass
 
 
@@ -40,7 +46,9 @@ class JSONStorage:
         data_dir: Optional[Union[str, Path]] = None,
         applications_filename: str = "applications.json",
         settings_filename: str = "settings.json",
+        users_filename: str = "users.json",
     ):
+        self._lock = threading.RLock()
         if data_dir is None:
             # Resolve relative to project root
             base_dir = Path(__file__).resolve().parent.parent.parent
@@ -51,6 +59,7 @@ class JSONStorage:
         self.data_dir = initial_data_dir
         self.applications_path = self.data_dir / applications_filename
         self.settings_path = self.data_dir / settings_filename
+        self.users_path = self.data_dir / users_filename
 
         # Serverless / Read-Only Environment Fallback (e.g., Vercel, AWS Lambda)
         # If the target directory cannot be written to, transparently migrate data to /tmp.
@@ -60,7 +69,7 @@ class JSONStorage:
             try:
                 temp_data_dir.mkdir(parents=True, exist_ok=True)
                 # Seed from bundled JSON files if temp files do not exist yet
-                for fname in (applications_filename, settings_filename):
+                for fname in (applications_filename, settings_filename, users_filename):
                     bundled_file = initial_data_dir / fname
                     temp_file = temp_data_dir / fname
                     if bundled_file.exists() and not temp_file.exists():
@@ -71,6 +80,7 @@ class JSONStorage:
                 self.data_dir = temp_data_dir
                 self.applications_path = self.data_dir / applications_filename
                 self.settings_path = self.data_dir / settings_filename
+                self.users_path = self.data_dir / users_filename
                 logger.info("Read-only/serverless filesystem detected; storage redirected to %s", temp_data_dir)
             except Exception as exc:
                 logger.warning("Failed to prepare temporary storage directory %s: %s", temp_data_dir, exc)
@@ -258,8 +268,181 @@ class JSONStorage:
                 base["date_display_format"] = fmt
 
     def save_settings(self, settings: Dict[str, Any]) -> bool:
-        """Save settings dictionary to JSON file atomically."""
-        clean = DEFAULT_SETTINGS.copy()
-        self._validate_and_merge_settings(clean, settings)
-        self._atomic_write(self.settings_path, clean)
-        return True
+        """Save global settings dictionary to JSON file atomically without overwriting user preferences."""
+        with self._lock:
+            existing_raw: Dict[str, Any] = {}
+            if self.settings_path.exists():
+                try:
+                    raw = json.loads(self.settings_path.read_text(encoding="utf-8") or "{}")
+                    if isinstance(raw, dict):
+                        existing_raw = raw
+                except Exception:
+                    existing_raw = {}
+
+            clean = DEFAULT_SETTINGS.copy()
+            self._validate_and_merge_settings(clean, settings)
+            if isinstance(existing_raw.get("user_preferences"), dict):
+                clean["user_preferences"] = existing_raw["user_preferences"]
+            self._atomic_write(self.settings_path, clean)
+            return True
+
+    def load_user_settings(self, user_id: str, default_name: str = "Candidate") -> Dict[str, Any]:
+        """Load per-user preferences stored under ``user_preferences`` in settings.json."""
+        with self._lock:
+            base = DEFAULT_SETTINGS.copy()
+            base["applicant_name"] = default_name or base["applicant_name"]
+            if not self.settings_path.exists():
+                return base
+            try:
+                raw = json.loads(self.settings_path.read_text(encoding="utf-8") or "{}")
+                if isinstance(raw, dict):
+                    user_prefs = raw.get("user_preferences", {})
+                    if isinstance(user_prefs, dict) and isinstance(user_prefs.get(user_id), dict):
+                        self._validate_and_merge_settings(base, user_prefs[user_id])
+            except (json.JSONDecodeError, OSError):
+                pass
+            return base
+
+    def save_user_settings(self, user_id: str, settings: Dict[str, Any]) -> bool:
+        """Persist per-user preferences inside settings.json atomically."""
+        with self._lock:
+            raw: Dict[str, Any] = DEFAULT_SETTINGS.copy()
+            if self.settings_path.exists():
+                try:
+                    loaded = json.loads(self.settings_path.read_text(encoding="utf-8") or "{}")
+                    if isinstance(loaded, dict):
+                        raw = loaded
+                except (json.JSONDecodeError, OSError):
+                    pass
+
+            user_prefs = raw.get("user_preferences")
+            if not isinstance(user_prefs, dict):
+                user_prefs = {}
+
+            current_user_settings = self.load_user_settings(
+                user_id,
+                default_name=str(settings.get("applicant_name") or "Candidate"),
+            )
+            self._validate_and_merge_settings(current_user_settings, settings)
+            user_prefs[user_id] = current_user_settings
+            raw["user_preferences"] = user_prefs
+            self._atomic_write(self.settings_path, raw)
+            return True
+
+    # --------------------------------------------------------------------------
+    # JSON User Persistence (Authentication)
+    # --------------------------------------------------------------------------
+
+    @measure_time(slow_threshold_ms=100.0)
+    def load_users(self) -> List[Dict[str, Any]]:
+        """Load registered user records from users.json safely."""
+        with self._lock:
+            if not self.users_path.exists():
+                return []
+            try:
+                content = self.users_path.read_text(encoding="utf-8").strip()
+                if not content:
+                    return []
+                raw_data = json.loads(content)
+            except json.JSONDecodeError as e:
+                raise StorageError(f"Corrupted JSON in '{self.users_path}': {e}") from e
+            except OSError as e:
+                raise StorageError(f"Could not read users file '{self.users_path}': {e}") from e
+
+            if not isinstance(raw_data, list):
+                raise StorageError(f"Invalid format in '{self.users_path}': expected a JSON array.")
+            return [u for u in raw_data if isinstance(u, dict)]
+
+    @log_execution(include_args=False)
+    def save_users(self, users: List[Dict[str, Any]]) -> bool:
+        """Atomically persist user records to users.json."""
+        with self._lock:
+            self._atomic_write(self.users_path, users)
+            return True
+
+    def get_user_by_email(self, email: str) -> Optional[Dict[str, Any]]:
+        """Find a registered user by normalized email address."""
+        target = email.strip().lower()
+        for user in self.load_users():
+            if str(user.get("email", "")).strip().lower() == target:
+                return user
+        return None
+
+    def get_user_by_id(self, user_id: str) -> Optional[Dict[str, Any]]:
+        """Find a registered user by unique ID."""
+        for user in self.load_users():
+            if user.get("id") == user_id:
+                return user
+        return None
+
+    def create_user(self, user_record: Dict[str, Any]) -> Dict[str, Any]:
+        """Append a new user record atomically to users.json."""
+        with self._lock:
+            users = self.load_users()
+            users.append(user_record)
+            self.save_users(users)
+            return user_record
+
+    def update_user_name(self, user_id: str, full_name: str) -> None:
+        """Update a user's display name in users.json."""
+        with self._lock:
+            users = self.load_users()
+            changed = False
+            for user in users:
+                if user.get("id") == user_id:
+                    user["full_name"] = full_name
+                    changed = True
+                    break
+            if changed:
+                self.save_users(users)
+
+
+class UserScopedJSONStorage:
+    """User-isolated JSON storage adapter wrapping a shared ``JSONStorage`` engine."""
+
+    def __init__(self, base_storage: JSONStorage, user_id: str, user_name: str = "Candidate"):
+        self.base_storage = base_storage
+        self.user_id = user_id
+        self.user_name = user_name
+        self.data_dir = base_storage.data_dir
+
+    def check_application_ownership(self, application_id: str) -> None:
+        """Raise ``UnauthorizedAccessError`` if ``application_id`` belongs to another user."""
+        target = application_id.strip().upper()
+        for app in self.base_storage.load_applications():
+            if app.application_id.upper() == target and app.user_id != self.user_id:
+                logger.warning(
+                    "Ownership violation: user=%s attempted to access app=%s owned by user=%s",
+                    self.user_id,
+                    target,
+                    app.user_id,
+                )
+                raise UnauthorizedAccessError(
+                    "You do not have permission to access or modify this job application."
+                )
+
+    def load_applications(self) -> List[JobApplication]:
+        """Load only applications belonging to ``self.user_id``."""
+        with self.base_storage._lock:
+            return [
+                app
+                for app in self.base_storage.load_applications()
+                if app.user_id == self.user_id
+            ]
+
+    def save_applications(self, user_applications: List[JobApplication]) -> bool:
+        """Replace only ``self.user_id``'s records while preserving all other users' data."""
+        with self.base_storage._lock:
+            all_apps = self.base_storage.load_applications()
+            other_apps = [app for app in all_apps if app.user_id != self.user_id]
+            for app in user_applications:
+                app.user_id = self.user_id
+            return self.base_storage.save_applications(other_apps + list(user_applications))
+
+    def load_settings(self) -> Dict[str, Any]:
+        """Load preferences scoped to ``self.user_id``."""
+        return self.base_storage.load_user_settings(self.user_id, default_name=self.user_name)
+
+    def save_settings(self, settings: Dict[str, Any]) -> bool:
+        """Save preferences scoped to ``self.user_id``."""
+        return self.base_storage.save_user_settings(self.user_id, settings)

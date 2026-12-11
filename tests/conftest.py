@@ -1,7 +1,7 @@
-"""Pytest configuration and isolated SQLite test database fixtures.
+"""Pytest configuration and isolated temporary JSON test storage fixtures.
 
-Every test receives a fresh SQLite database file inside ``tmp_path`` and overrides
-FastAPI's ``get_db`` dependency so production data is never touched.
+Every test receives an isolated temporary ``data/`` directory inside ``tmp_path`` and
+overrides FastAPI's ``get_base_storage`` dependency so production JSON files are never touched.
 """
 
 from pathlib import Path
@@ -9,10 +9,10 @@ from typing import Callable, Dict, Generator, Tuple
 
 from fastapi.testclient import TestClient
 import pytest
-from sqlalchemy.orm import Session, sessionmaker
 
 from server import app
-from src.storage.database import Base, create_db_engine, get_db
+from src.api.dependencies import get_base_storage
+from src.storage.json_storage import JSONStorage
 
 
 @pytest.fixture(autouse=True)
@@ -24,47 +24,18 @@ def configure_test_env(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.fixture()
-def test_db_session_factory(tmp_path: Path) -> Generator[sessionmaker, None, None]:
-    """Create a brand-new SQLite test database schema per test and drop it afterwards."""
-    db_file = tmp_path / "test_jobtrack.db"
-    test_engine = create_db_engine(f"sqlite:///{db_file.as_posix()}")
-    TestingSessionLocal = sessionmaker(
-        autocommit=False,
-        autoflush=False,
-        bind=test_engine,
-        future=True,
-    )
-    Base.metadata.create_all(bind=test_engine)
-
-    try:
-        yield TestingSessionLocal
-    finally:
-        Base.metadata.drop_all(bind=test_engine)
-        test_engine.dispose()
+def test_storage(tmp_path: Path) -> JSONStorage:
+    """Create a fresh isolated JSONStorage directory per test."""
+    data_dir = tmp_path / "test_data"
+    storage = JSONStorage(data_dir=data_dir)
+    storage.save_users([])
+    return storage
 
 
 @pytest.fixture()
-def db_session(test_db_session_factory: sessionmaker) -> Generator[Session, None, None]:
-    """Provide a direct SQLAlchemy Session against the isolated test SQLite database."""
-    session = test_db_session_factory()
-    try:
-        yield session
-    finally:
-        session.close()
-
-
-@pytest.fixture()
-def client(test_db_session_factory: sessionmaker) -> Generator[TestClient, None, None]:
-    """Provide a FastAPI TestClient wired to the isolated SQLite test database."""
-
-    def override_get_db() -> Generator[Session, None, None]:
-        db = test_db_session_factory()
-        try:
-            yield db
-        finally:
-            db.close()
-
-    app.dependency_overrides[get_db] = override_get_db
+def client(test_storage: JSONStorage) -> Generator[TestClient, None, None]:
+    """Provide a FastAPI TestClient wired to isolated JSON test storage."""
+    app.dependency_overrides[get_base_storage] = lambda: test_storage
     with TestClient(app) as test_client:
         yield test_client
     app.dependency_overrides.clear()

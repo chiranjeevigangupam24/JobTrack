@@ -3,7 +3,7 @@
 # 1. CORE CLI ENGINE (Zero External Dependencies):
 #    python main.py   (runs strictly on Python 3.8+ Standard Library)
 #
-# 2. WEB DASHBOARD, AUTHENTICATION & REST API (FastAPI + SQLite + React):
+# 2. WEB DASHBOARD, JSON AUTHENTICATION & REST API (FastAPI + React):
 #    pip install -r requirements.txt
 #    python server.py
 # ------------------------------------------------------------------------------
@@ -14,9 +14,7 @@ uvicorn[standard]>=0.22.0
 pydantic>=2.0.0
 email-validator>=2.0.0
 
-# Database ORM & Environment Configuration
-SQLAlchemy>=2.0.0
-psycopg2-binary>=2.9.9
+# Environment Configuration
 python-dotenv>=1.0.0
 
 # Authentication & Security (JWT + bcrypt)

@@ -3,15 +3,13 @@
 from typing import Optional
 
 from fastapi import APIRouter, Query
-from sqlalchemy.engine import make_url
 
 from src.api.dependencies import (
     AppServiceDep,
+    BaseStorageDep,
     CurrentUserDep,
-    DbSessionDep,
     InterviewServiceDep,
 )
-from src.core.config import get_database_url
 from src.models.application import (
     ApplicationStatus,
     InterviewMode,
@@ -26,7 +24,6 @@ from src.models.schemas import (
     LogsResponse,
     MetadataResponse,
 )
-from src.storage.database import ApplicationORM
 from src.utils.date_utils import get_current_date
 from src.utils.logger import get_active_log_file, get_logger, get_recent_logs
 
@@ -35,15 +32,14 @@ router = APIRouter()
 
 
 @router.get("/health", response_model=HealthResponse, tags=["System"])
-def health_check(db: DbSessionDep):
-    """Public health check endpoint confirming backend availability and database readiness."""
-    total_apps = db.query(ApplicationORM).count()
-    masked_db_url = make_url(get_database_url()).render_as_string(hide_password=True)
+def health_check(base_storage: BaseStorageDep):
+    """Public health check endpoint confirming backend availability and JSON storage readiness."""
+    total_apps = len(base_storage.load_applications())
     return HealthResponse(
         status="online",
         service="JobTrack Pro API",
-        version="2.2.0",
-        storage_dir=masked_db_url,
+        version="2.3.0",
+        storage_dir=str(base_storage.data_dir),
         log_file=get_active_log_file(),
         applications_loaded=total_apps,
     )

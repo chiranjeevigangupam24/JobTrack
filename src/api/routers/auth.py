@@ -1,8 +1,8 @@
-"""Authentication APIRouter: Registration, JWT Login, Session Profile & Logout."""
+"""Authentication APIRouter: JSON-backed Registration, JWT Login, Profile & Logout."""
 
 from fastapi import APIRouter, status
 
-from src.api.dependencies import CurrentUserDep, DbSessionDep
+from src.api.dependencies import BaseStorageDep, CurrentUserDep
 from src.models.schemas import (
     LogoutResponse,
     RegisterResponse,
@@ -23,10 +23,10 @@ router = APIRouter(prefix="/auth", tags=["Authentication"])
     status_code=status.HTTP_201_CREATED,
     response_model=RegisterResponse,
 )
-def register(req: UserRegisterRequest, db: DbSessionDep):
-    """Register a new candidate account with bcrypt password hashing and return an initial JWT."""
+def register(req: UserRegisterRequest, base_storage: BaseStorageDep):
+    """Register a new candidate account in ``users.json`` with bcrypt hashing and issue a JWT."""
     user = AuthService.register_user(
-        db=db,
+        storage=base_storage,
         full_name=req.full_name,
         email=str(req.email),
         password=req.password,
@@ -43,10 +43,10 @@ def register(req: UserRegisterRequest, db: DbSessionDep):
 
 
 @router.post("/login", response_model=TokenResponse)
-def login(req: UserLoginRequest, db: DbSessionDep):
-    """Authenticate email & password and issue a signed JWT access token."""
+def login(req: UserLoginRequest, base_storage: BaseStorageDep):
+    """Authenticate email & password against ``users.json`` and issue a signed JWT."""
     user = AuthService.authenticate_user(
-        db=db,
+        storage=base_storage,
         email=str(req.email),
         password=req.password,
     )

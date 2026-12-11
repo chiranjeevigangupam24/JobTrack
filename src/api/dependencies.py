@@ -1,9 +1,9 @@
-"""FastAPI Dependency Injection (DI) container, JWT authentication, and DB dependencies.
+"""FastAPI Dependency Injection (DI) container, JWT authentication, and JSON storage DI.
 
 Demonstrates FastAPI's ``Depends()`` system:
-- ``get_db``: SQLAlchemy ``Session`` dependency (cleanly overridden in Pytest)
-- ``get_current_user``: JWT Bearer authentication enforcing HTTP 401 on invalid/missing tokens
-- Request-scoped ``SQLiteStorage`` and domain services isolated to ``current_user.id``
+- ``get_base_storage``: Shared ``JSONStorage`` engine (overridden in Pytest for isolated temp files)
+- ``get_current_user``: JWT Bearer authentication validating users from ``users.json``
+- ``UserScopedJSONStorage`` & domain services isolated strictly to ``current_user.id``
 - Reusable query parameter dependency (``ApplicationQueryParams``)
 """
 
@@ -12,28 +12,33 @@ from typing import Annotated, Optional
 
 from fastapi import Depends, HTTPException, Query, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from sqlalchemy.orm import Session
 
 from src.core.security import TokenValidationError, decode_access_token
 from src.reports.csv_exporter import CSVExporter
 from src.services.analytics_service import AnalyticsService
 from src.services.application_service import ApplicationService
+from src.services.auth_service import UserAccount
 from src.services.interview_service import InterviewService
 from src.services.reminder_service import ReminderService
-from src.storage.database import UserORM, get_db
-from src.storage.sqlite_storage import SQLiteStorage
+from src.storage.json_storage import JSONStorage, UserScopedJSONStorage
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent
 bearer_scheme = HTTPBearer(auto_error=False)
 
+_base_storage_instance = JSONStorage(data_dir=PROJECT_ROOT / "data")
 _csv_exporter_instance = CSVExporter(export_dir=PROJECT_ROOT / "exports")
+
+
+def get_base_storage() -> JSONStorage:
+    """Provide the shared JSONStorage engine (easily overridden in Pytest)."""
+    return _base_storage_instance
 
 
 def get_current_user(
     credentials: Optional[HTTPAuthorizationCredentials] = Depends(bearer_scheme),
-    db: Session = Depends(get_db),
-) -> UserORM:
-    """Validate Bearer JWT token and return the authenticated active user (or HTTP 401)."""
+    base_storage: JSONStorage = Depends(get_base_storage),
+) -> UserAccount:
+    """Validate Bearer JWT token and load the active user from ``users.json`` (or HTTP 401)."""
     if credentials is None or credentials.scheme.lower() != "bearer" or not credentials.credentials:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
@@ -50,26 +55,38 @@ def get_current_user(
             headers={"WWW-Authenticate": "Bearer"},
         ) from exc
 
-    user_id = payload.get("sub")
-    user = db.query(UserORM).filter(UserORM.id == user_id).first()
-    if user is None or not user.is_active:
+    user_id = str(payload.get("sub", ""))
+    record = base_storage.get_user_by_id(user_id)
+    if record is None:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Authenticated user account was not found or is inactive.",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+
+    user = UserAccount.from_dict(record)
+    if not user.is_active:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Authenticated user account is inactive.",
             headers={"WWW-Authenticate": "Bearer"},
         )
     return user
 
 
 def get_storage(
-    db: Session = Depends(get_db),
-    current_user: UserORM = Depends(get_current_user),
-) -> SQLiteStorage:
-    """Provide a user-scoped SQLiteStorage adapter for the authenticated candidate."""
-    return SQLiteStorage(db=db, user_id=current_user.id, user_name=current_user.full_name)
+    base_storage: JSONStorage = Depends(get_base_storage),
+    current_user: UserAccount = Depends(get_current_user),
+) -> UserScopedJSONStorage:
+    """Provide a user-scoped JSON storage adapter for the authenticated candidate."""
+    return UserScopedJSONStorage(
+        base_storage=base_storage,
+        user_id=current_user.id,
+        user_name=current_user.full_name,
+    )
 
 
-def get_app_service(storage: SQLiteStorage = Depends(get_storage)) -> ApplicationService:
+def get_app_service(storage: UserScopedJSONStorage = Depends(get_storage)) -> ApplicationService:
     """Provide ApplicationService scoped strictly to the authenticated user."""
     return ApplicationService(storage=storage, user_id=storage.user_id)
 
@@ -82,7 +99,7 @@ def get_interview_service(
 
 
 def get_reminder_service(
-    storage: SQLiteStorage = Depends(get_storage),
+    storage: UserScopedJSONStorage = Depends(get_storage),
     app_service: ApplicationService = Depends(get_app_service),
 ) -> ReminderService:
     """Provide ReminderService synchronized with the user's preferences and applications."""
@@ -123,9 +140,9 @@ class ApplicationQueryParams:
         self.end_date = end_date.strip() if end_date and end_date.strip() else None
 
 
-DbSessionDep = Annotated[Session, Depends(get_db)]
-CurrentUserDep = Annotated[UserORM, Depends(get_current_user)]
-StorageDep = Annotated[SQLiteStorage, Depends(get_storage)]
+BaseStorageDep = Annotated[JSONStorage, Depends(get_base_storage)]
+CurrentUserDep = Annotated[UserAccount, Depends(get_current_user)]
+StorageDep = Annotated[UserScopedJSONStorage, Depends(get_storage)]
 AppServiceDep = Annotated[ApplicationService, Depends(get_app_service)]
 InterviewServiceDep = Annotated[InterviewService, Depends(get_interview_service)]
 ReminderServiceDep = Annotated[ReminderService, Depends(get_reminder_service)]

@@ -1,14 +1,14 @@
 """JobTrack Pro — FastAPI Backend Server & RESTful API Gateway.
 
 Orchestrates the JobTrack Pro web platform using modern FastAPI & Python patterns:
-- JWT Authentication & Authorization (`src/core/security.py`, `src/services/auth_service.py`)
-- SQLite + SQLAlchemy 2.0 Persistence (`src/storage/database.py`, `src/storage/sqlite_storage.py`)
-- Lifespan Event Manager (`@asynccontextmanager`): Database initialization & shutdown logging.
+- JSON-Backed JWT Authentication (`src/core/security.py`, `src/services/auth_service.py`)
+- Atomic JSON Persistence (`src/storage/json_storage.py`: `users.json`, `applications.json`, `settings.json`)
+- Lifespan Event Manager (`@asynccontextmanager`): Startup telemetry & shutdown logging.
 - HTTP Observability Middleware: Correlation IDs (`ContextVar`), latency headers, & request logs.
 - Global Exception Handlers (`@app.exception_handler`): Consistent REST error contracts.
 - Modular `APIRouter` Architecture: Auth, System, Dashboard, Applications, Interviews,
   Analytics/Exports, and Settings routers.
-- Dependency Injection (`Depends`): JWT user resolution, DB sessions, & user-scoped services.
+- Dependency Injection (`Depends`): JWT user resolution, JSON storage, & user-scoped services.
 """
 
 from contextlib import asynccontextmanager
@@ -28,15 +28,12 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
-from sqlalchemy.engine import make_url
 
+from src.api.dependencies import get_base_storage
 from src.api.routers import analytics, applications, auth, dashboard, interviews, settings, system
-from src.core.config import get_database_url
 from src.services.application_service import RecordNotFoundError
 from src.services.auth_service import DuplicateEmailError, InvalidCredentialsError
-from src.storage.database import init_db
-from src.storage.json_storage import StorageError
-from src.storage.sqlite_storage import UnauthorizedAccessError
+from src.storage.json_storage import StorageError, UnauthorizedAccessError
 from src.utils.logger import configure_logging, get_active_log_file, get_logger, request_id_ctx
 from src.utils.validators import ValidationError
 
@@ -45,7 +42,7 @@ logger = get_logger("api.server")
 
 
 OPENAPI_TAGS = [
-    {"name": "Authentication", "description": "User registration, JWT login, profile lookup, and logout."},
+    {"name": "Authentication", "description": "JSON-backed registration, JWT login, profile lookup, and logout."},
     {"name": "System", "description": "Health checks, enum metadata, and live structured log inspection."},
     {"name": "Dashboard", "description": "User-scoped KPIs, stage distributions, and urgent reminders."},
     {"name": "Applications", "description": "User-owned CRUD, keyword search, and multi-criteria filtering."},
@@ -61,11 +58,13 @@ OPENAPI_TAGS = [
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     """FastAPI lifespan context manager executed on startup and shutdown."""
-    init_db()
-    masked_db = make_url(get_database_url()).render_as_string(hide_password=True)
+    base_storage = get_base_storage()
+    if not base_storage.users_path.exists():
+        base_storage.save_users([])
     logger.info(
-        "JobTrack Pro API starting | database=%s | log_file=%s",
-        masked_db,
+        "JobTrack Pro API starting | json_storage=%s | users=%d | log_file=%s",
+        base_storage.data_dir,
+        len(base_storage.load_users()),
         get_active_log_file() or "memory-only",
     )
     yield
@@ -76,9 +75,9 @@ app = FastAPI(
     title="JobTrack Pro API",
     description=(
         "Production-grade RESTful API for JobTrack Pro — Personal Job Application "
-        "& Interview Pipeline Manager with JWT Authentication, User Isolation, SQLite ORM, and Pydantic v2."
+        "& Interview Pipeline Manager with JSON-backed JWT Authentication, User Isolation, and Pydantic v2."
     ),
-    version="2.2.0",
+    version="2.3.0",
     docs_url="/docs",
     redoc_url="/redoc",
     openapi_tags=OPENAPI_TAGS,

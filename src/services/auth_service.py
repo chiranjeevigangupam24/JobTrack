@@ -1,14 +1,12 @@
-"""Authentication service handling user registration, login verification, and JWT issuance."""
+"""JSON-backed authentication service for user registration, login, and JWT issuance."""
 
-from typing import Tuple
+from dataclasses import dataclass
+from typing import Any, Dict, Tuple
 import uuid
-
-from sqlalchemy.orm import Session
 
 from src.core.config import get_access_token_expire_minutes
 from src.core.security import create_access_token, hash_password, verify_password
-from src.storage.database import UserORM, UserSettingsORM
-from src.storage.json_storage import DEFAULT_SETTINGS
+from src.storage.json_storage import DEFAULT_SETTINGS, JSONStorage
 from src.utils.date_utils import get_current_datetime_iso
 from src.utils.decorators import audit_action, measure_time
 from src.utils.logger import get_logger
@@ -26,23 +24,60 @@ class InvalidCredentialsError(Exception):
     pass
 
 
+@dataclass
+class UserAccount:
+    """Domain representation of a registered user persisted in ``users.json``."""
+
+    id: str
+    full_name: str
+    email: str
+    hashed_password: str
+    is_active: bool = True
+    created_at: str = ""
+
+    @classmethod
+    def from_dict(cls, data: Dict[str, Any]) -> "UserAccount":
+        return cls(
+            id=str(data["id"]),
+            full_name=str(data["full_name"]),
+            email=str(data["email"]),
+            hashed_password=str(data["hashed_password"]),
+            is_active=bool(data.get("is_active", True)),
+            created_at=str(data.get("created_at", "")),
+        )
+
+    def to_dict(self) -> Dict[str, Any]:
+        return {
+            "id": self.id,
+            "full_name": self.full_name,
+            "email": self.email,
+            "hashed_password": self.hashed_password,
+            "is_active": self.is_active,
+            "created_at": self.created_at,
+        }
+
+
 class AuthService:
-    """Service encapsulating candidate registration, credential checks, and JWT creation."""
+    """Service encapsulating JSON user registration, bcrypt login checks, and JWT creation."""
 
     @staticmethod
     @audit_action("REGISTER_USER")
     @measure_time(slow_threshold_ms=250.0)
-    def register_user(db: Session, full_name: str, email: str, password: str) -> UserORM:
-        """Create a new user account with a bcrypt-hashed password and default settings."""
+    def register_user(
+        storage: JSONStorage,
+        full_name: str,
+        email: str,
+        password: str,
+    ) -> UserAccount:
+        """Register a new user in ``users.json`` with a bcrypt-hashed password."""
         normalized_email = email.strip().lower()
         clean_name = full_name.strip()
 
-        existing = db.query(UserORM).filter(UserORM.email == normalized_email).first()
-        if existing is not None:
+        if storage.get_user_by_email(normalized_email) is not None:
             logger.warning("Duplicate registration attempt for email=%s", normalized_email)
             raise DuplicateEmailError(f"An account with email '{normalized_email}' already exists.")
 
-        user = UserORM(
+        user = UserAccount(
             id=f"USR-{uuid.uuid4().hex[:8].upper()}",
             full_name=clean_name,
             email=normalized_email,
@@ -50,31 +85,29 @@ class AuthService:
             is_active=True,
             created_at=get_current_datetime_iso(),
         )
-        default_settings = UserSettingsORM(
-            user_id=user.id,
-            applicant_name=clean_name,
-            theme_mode=DEFAULT_SETTINGS["theme_mode"],
-            reminder_window_days=DEFAULT_SETTINGS["reminder_window_days"],
-            default_application_status=DEFAULT_SETTINGS["default_application_status"],
-            date_display_format=DEFAULT_SETTINGS["date_display_format"],
-        )
+        storage.create_user(user.to_dict())
 
-        db.add(user)
-        db.add(default_settings)
-        db.commit()
-        db.refresh(user)
+        user_defaults = DEFAULT_SETTINGS.copy()
+        user_defaults["applicant_name"] = clean_name
+        storage.save_user_settings(user.id, user_defaults)
+
         logger.info("Registered new user id=%s email=%s", user.id, user.email)
         return user
 
     @staticmethod
     @audit_action("LOGIN_USER")
     @measure_time(slow_threshold_ms=250.0)
-    def authenticate_user(db: Session, email: str, password: str) -> UserORM:
-        """Verify email and bcrypt password hash, returning the authenticated user."""
+    def authenticate_user(storage: JSONStorage, email: str, password: str) -> UserAccount:
+        """Verify email and bcrypt password hash against ``users.json``."""
         normalized_email = email.strip().lower()
-        user = db.query(UserORM).filter(UserORM.email == normalized_email).first()
+        record = storage.get_user_by_email(normalized_email)
 
-        if user is None or not user.is_active or not verify_password(password, user.hashed_password):
+        if record is None:
+            logger.warning("Failed login attempt for unregistered email=%s", normalized_email)
+            raise InvalidCredentialsError("Invalid email address or password.")
+
+        user = UserAccount.from_dict(record)
+        if not user.is_active or not verify_password(password, user.hashed_password):
             logger.warning("Failed login attempt for email=%s", normalized_email)
             raise InvalidCredentialsError("Invalid email address or password.")
 
@@ -82,8 +115,8 @@ class AuthService:
         return user
 
     @staticmethod
-    def issue_token_for_user(user: UserORM) -> Tuple[str, int]:
-        """Generate a signed JWT access token and return (token, expires_in_seconds)."""
+    def issue_token_for_user(user: UserAccount) -> Tuple[str, int]:
+        """Generate a signed JWT access token and return ``(token, expires_in_seconds)``."""
         expire_minutes = get_access_token_expire_minutes()
         token = create_access_token(
             subject=user.id,
