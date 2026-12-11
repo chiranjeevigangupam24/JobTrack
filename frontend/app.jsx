@@ -705,20 +705,6 @@ function AuthProvider({ children }) {
 }
 
 function AuthBrandHeader({ title, subtitle }) {
-  const [ephemeralWarning, setEphemeralWarning] = useState(false);
-
-  useEffect(() => {
-    let active = true;
-    api.getHealth()
-      .then((res) => {
-        if (active && res && typeof res.storage_dir === "string" && res.storage_dir.startsWith("/tmp")) {
-          setEphemeralWarning(true);
-        }
-      })
-      .catch(() => {});
-    return () => { active = false; };
-  }, []);
-
   return (
     <div className="text-center space-y-3">
       <div className="inline-flex items-center gap-2.5 px-3 py-1.5 rounded-2xl bg-[#131B2E] border border-slate-800">
@@ -736,11 +722,6 @@ function AuthBrandHeader({ title, subtitle }) {
         <h1 className="text-2xl font-black text-white tracking-tight">{title}</h1>
         <p className="text-xs text-slate-400 mt-1">{subtitle}</p>
       </div>
-      {ephemeralWarning && (
-        <div className="p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-300 text-[11px] leading-relaxed text-left">
-          <strong>Serverless Notice:</strong> This Vercel deployment uses temporary <code>/tmp</code> JSON storage that resets across serverless instances. Run <code>python server.py</code> locally (<code>http://localhost:8000</code>) for permanent JSON persistence.
-        </div>
-      )}
     </div>
   );
 }
